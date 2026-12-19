@@ -1,0 +1,4899 @@
+openapi: 3.0.3
+info:
+  title: VOICE Sadhana Tracker & Seva Management API
+  version: 0.2.0
+  description: |
+    Working draft (v0.2.0) OpenAPI 3.0.3 contract for the VOICE Sadhana Tracker & Seva Management system.
+    STATUS: Working draft — requires finalisation of all TODO items before production implementation.
+
+    Conventions:
+    - Base path: /api/v1
+    - Content type: application/json (application/problem+json for RFC 9457 errors)
+    - Property naming: camelCase
+    - IDs: UUID strings
+    - Dates: YYYY-MM-DD
+    - Timestamps: ISO 8601 UTC
+    - Authentication: JWT Bearer (Authorization: Bearer <access_token>)
+    - Pagination: page (default 0), size (default 20, max 100)
+
+    Security & Integrity Rules:
+    - Backend calculates all Sadhana scores; clients submit activity values only.
+    - Backend determines userId, role, centre permissions, counsellor relationship, IM appointment, and active/inactive status.
+    - Historical Sadhana entries cannot be deleted; corrections preserve audit history.
+    - Rejection decisions (e.g. IM completion rejection) require a non-empty reason.
+
+servers:
+  - url: /api/v1
+    description: API v1 base path
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+    description: Authentication, OTP, token refresh, and logout
+  - name: Registration
+    description: Devotee registration, options, status, and resubmission
+  - name: Users
+    description: Current user profile, history, and mobile number change
+  - name: Centres
+    description: Centre directory and details
+  - name: Groups
+    description: Sadhana groups (four groups)
+  - name: Counsellor
+    description: Available counsellors and counsellor-change workflows
+  - name: Sadhana
+    description: Daily Sadhana entries, corrections, history, and score summaries
+  - name: Leaderboards
+    description: Weekly and monthly group and combined leaderboards
+  - name: Seva
+    description: Seva catalogue, slots, requests, weekly roster, assignments, and completions
+  - name: Preacher
+    description: Preacher dashboard, counselees, centre residents, and approvals
+  - name: IM
+    description: In-charge/Manager Seva management, completions, shortages, and appointments
+  - name: Notifications
+    description: In-app notifications and FCM device token management
+  - name: Centre Transfer (Proposed)
+    description: "[PROPOSED - PENDING APPROVAL] Centre transfer request and approval workflow"
+
+paths:
+  # ============================================================================
+  # 5. AUTHENTICATION MODULE
+  # ============================================================================
+  /auth/otp/request:
+    post:
+      tags:
+        - Auth
+      summary: Request an OTP
+      description: |
+        Sends a one-time password to the specified mobile number for the given purpose.
+        Public endpoint. OTP is never returned in API responses.
+        Confirmed rules:
+        - OTP expires after 5 minutes (300 seconds).
+        - Resend cooldown is 45 seconds.
+        - No OTP attempt limit or lockout policy.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpRequest'
+      responses:
+        '200':
+          description: OTP dispatched successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/otp/verify:
+    post:
+      tags:
+        - Auth
+      summary: Verify an OTP
+      description: |
+        Verifies an OTP for login, registration, or mobile verification and returns a short-lived verification token.
+        Public endpoint.
+        Confirmed rules:
+        - OTP is valid for 5 minutes.
+        - Unlimited verification attempts allowed; no lockout policy.
+        TODO: Finalise verification-token expiry/lifecycle.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OtpVerifyRequest'
+      responses:
+        '200':
+          description: OTP verified successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpVerifyApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Authenticate user via Mobile OTP
+      description: |
+        Authenticates a user using mobile number and verified OTP verificationToken, and issues JWT access and refresh tokens.
+        Public endpoint.
+        Confirmed: Login uses Mobile OTP (not email/password).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Refresh access token
+      description: |
+        Exchanges a valid refresh token for a new access token.
+        Public endpoint (authenticates via refresh token in body).
+        Confirmed: Refresh tokens do not have a time-based expiry; they remain valid until explicitly invalidated via /auth/logout.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Token refreshed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Logout and invalidate refresh session
+      description: Invalidates the current refresh session so the refresh token can no longer be used.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '200':
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 6. REGISTRATION MODULE
+  # ============================================================================
+  /registrations/devotees:
+    post:
+      tags:
+        - Registration
+      summary: Submit devotee registration
+      description: |
+        Submits a new devotee registration for approval by an authorised preacher of the selected centre.
+        Public endpoint (requires short-lived verificationToken from OTP verification).
+        Backend enforces that clients cannot assign privileged roles, IM status, or preacher status.
+        TODO: Specify all registration fields, residence-status values, and verification-token lifecycle.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DevoteeRegistrationRequest'
+      responses:
+        '201':
+          description: Registration submitted and pending preacher approval
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationStatusApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registrations/options:
+    get:
+      tags:
+        - Registration
+      summary: Get registration dropdown options
+      description: |
+        Returns active centres, the four Sadhana groups (Nakula, Arjuna, Bhima, Yudhishtir), available counsellors, and residence statuses (ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE).
+        Public endpoint for registration form population.
+      security: []
+      responses:
+        '200':
+          description: Registration options retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationOptionsApiResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registrations/me/status:
+    get:
+      tags:
+        - Registration
+      summary: Check own registration status
+      description: |
+        Returns the current status of the devotee's registration (e.g. PENDING, APPROVED, REJECTED) and any rejection reason.
+        TODO: Confirm temporary verification mechanism when checking pre-login registration status vs JWT-authenticated access.
+      responses:
+        '200':
+          description: Registration status retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationStatusApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registrations/me/resubmit:
+    post:
+      tags:
+        - Registration
+      summary: Resubmit a rejected registration
+      description: |
+        Allows a devotee whose registration was REJECTED to update details and resubmit for approval.
+        Backend validates that the current registration state is REJECTED.
+        TODO: Confirm temporary verification mechanism if resubmission occurs before full login access.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DevoteeRegistrationResubmitRequest'
+      responses:
+        '200':
+          description: Registration resubmitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationStatusApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registrations/preachers:
+    post:
+      tags:
+        - Registration
+      summary: "[PROPOSED - PENDING APPROVAL] Submit preacher onboarding"
+      description: |
+        Proposed endpoint for preacher onboarding following previously selected Option A.
+        x-proposed: true
+        TODO: Retrieve Option A onboarding fields and approval workflow from prior project decisions; do not invent details.
+      x-proposed: true
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreacherOnboardingRequest'
+      responses:
+        '201':
+          description: Preacher onboarding submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationStatusApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /registrations/{id}/history:
+    get:
+      tags:
+        - Registration
+      summary: "[PROPOSED - PENDING APPROVAL] Get registration decision history"
+      description: |
+        Proposed endpoint to retrieve audit history of registration submissions and preacher decisions.
+        Accessible to authorised preachers of the centre or the applicant.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Registration history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHistoryListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 7. USER AND PROFILE MODULE
+  # ============================================================================
+  /users/me:
+    get:
+      tags:
+        - Users
+      summary: Get current user profile
+      description: |
+        Returns the authenticated user's profile. Never exposes password hashes, OTPs, or refresh tokens.
+      responses:
+        '200':
+          description: User profile retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    patch:
+      tags:
+        - Users
+      summary: Update current user profile
+      description: |
+        Updates editable profile fields for the authenticated user.
+        Protected fields (role, IM status, approval status, account status, centreId, counsellorId) cannot be modified here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserProfileRequest'
+      responses:
+        '200':
+          description: Profile updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me/history:
+    get:
+      tags:
+        - Users
+      summary: Get current user audit history
+      description: Returns paginated audit history of profile, centre, group, and counsellor changes for the authenticated user.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: User history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAuditHistoryApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me/mobile-change/request:
+    post:
+      tags:
+        - Users
+      summary: Request mobile number change
+      description: Sends an OTP to the new mobile number to initiate a mobile number change. Subject to rate limiting.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileChangeRequest'
+      responses:
+        '200':
+          description: OTP sent to new mobile number
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me/mobile-change/verify:
+    post:
+      tags:
+        - Users
+      summary: Verify and complete mobile number change
+      description: Verifies the OTP sent to the new mobile number and updates the user's mobile number.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileChangeVerifyRequest'
+      responses:
+        '200':
+          description: Mobile number updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 8. CENTRE MODULE
+  # ============================================================================
+  /centres:
+    get:
+      tags:
+        - Centres
+      summary: List centres
+      description: |
+        Returns a paginated list of active centres.
+        TODO: Confirm whether this endpoint is public (for registration) or requires authentication in production.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Centres retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCentreApiResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /centres/{id}:
+    get:
+      tags:
+        - Centres
+      summary: Get centre details
+      description: Returns details for a specific centre by UUID.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Centre details retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CentreApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 9. GROUP MODULE
+  # ============================================================================
+  /groups:
+    get:
+      tags:
+        - Groups
+      summary: List Sadhana groups
+      description: |
+        Returns the four Sadhana groups.
+        TODO: Confirm whether this endpoint is public (for registration) or requires authentication in production.
+      security: []
+      responses:
+        '200':
+          description: Groups retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GroupListApiResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 10. COUNSELLOR MANAGEMENT MODULE
+  # ============================================================================
+  /preachers/available:
+    get:
+      tags:
+        - Counsellor
+      summary: Get available registered counsellors
+      description: |
+        Returns registered preachers available for selection as a counsellor.
+        The selected counsellor does not need to belong to the devotee's own centre.
+      parameters:
+        - name: centreId
+          in: query
+          required: false
+          description: Optional filter by centre UUID
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Available counsellors retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCounsellorSummaryApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /counsellor-change-requests:
+    post:
+      tags:
+        - Counsellor
+      summary: Submit counsellor change request
+      description: |
+        Devotee requests a change to a new registered counsellor (who may belong to another centre).
+        Only the current counsellor can approve or reject the request; if unresponsive, it remains pending.
+        Changing counsellors does not change the devotee's centre or Member ID. Assignment history is preserved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CounsellorChangeRequestCreate'
+      responses:
+        '201':
+          description: Counsellor change request submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CounsellorChangeRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /counsellor-change-requests/me:
+    get:
+      tags:
+        - Counsellor
+      summary: Get own counsellor change requests
+      description: Returns paginated counsellor change requests submitted by the authenticated devotee.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Counsellor change requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCounsellorChangeRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /counsellor-change-requests/pending:
+    get:
+      tags:
+        - Counsellor
+      summary: "[PROPOSED - PENDING APPROVAL] Get pending counsellor change requests for review"
+      description: |
+        Proposed endpoint for the current counsellor to view pending counsellor change requests assigned to them.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Pending counsellor change requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCounsellorChangeRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /counsellor-change-requests/{id}/decision:
+    post:
+      tags:
+        - Counsellor
+      summary: "[PROPOSED - PENDING APPROVAL] Decide a counsellor change request"
+      description: |
+        Proposed endpoint for the current counsellor to approve or reject a counsellor change request.
+        No other preacher can approve or reject it. A user cannot approve their own request. Rejection requires a reason.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CounsellorChangeRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 11. SADHANA MODULE
+  # ============================================================================
+  /sadhana/me/current-week:
+    get:
+      tags:
+        - Sadhana
+      summary: Get current week's Sadhana entries
+      description: Returns the authenticated devotee's Sadhana entries and backend-calculated scores for the current week.
+      responses:
+        '200':
+          description: Current week Sadhana entries retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaWeekApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sadhana/me/weeks/{weekStartDate}:
+    get:
+      tags:
+        - Sadhana
+      summary: Get Sadhana entries for a specific week
+      description: Returns the authenticated devotee's Sadhana entries for the week starting on weekStartDate (YYYY-MM-DD).
+      parameters:
+        - name: weekStartDate
+          in: path
+          required: true
+          description: Start date of the week in YYYY-MM-DD format
+          schema:
+            $ref: '#/components/schemas/Date'
+      responses:
+        '200':
+          description: Week Sadhana entries retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaWeekApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sadhana/me/entries:
+    post:
+      tags:
+        - Sadhana
+      summary: Submit a Sadhana entry
+      description: |
+        Submits daily Sadhana activity values for the authenticated devotee.
+        Backend validates dates and activity values and calculates the authoritative Sadhana score.
+        Clients must never submit scores. Historical Sadhana entries cannot be deleted (no DELETE endpoint).
+        CRITICAL TODO: Align activity schemas, data types, validation limits, and scoring formulas with the approved Sadhana workbook.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SadhanaEntryCreateRequest'
+      responses:
+        '201':
+          description: Sadhana entry created with backend-calculated score
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaEntryApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sadhana/me/entries/{id}:
+    patch:
+      tags:
+        - Sadhana
+      summary: Correct a Sadhana entry
+      description: |
+        Corrects an existing Sadhana entry belonging to the authenticated devotee before the weekly lock deadline (Monday 11:59 PM IST).
+        After Monday 11:59 PM IST, the weekly score is permanently locked and cannot be modified by devotees, counsellors, or administrators (returns 409 Conflict).
+        Backend recalculates activity scores, preserves original submission timestamp and original card-filling marks (5 marks for same-day/following-day, 0 for late), records immutable correction audit history (originalEntry, correctedEntry, reason, modifiedBy, timestamp), and prevents modifying another devotee's entry.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SadhanaEntryCorrectRequest'
+      responses:
+        '200':
+          description: Sadhana entry corrected and audit history recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaEntryApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sadhana/me/entries/{id}/audit-history:
+    get:
+      tags:
+        - Sadhana
+      summary: "[PROPOSED - PENDING APPROVAL] Get audit history for a corrected Sadhana entry"
+      description: |
+        Proposed endpoint to retrieve immutable audit history for a Sadhana entry and its corrections.
+        Accessible to the owning devotee and authorised preachers.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Sadhana entry audit history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHistoryListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sadhana/me/history:
+    get:
+      tags:
+        - Sadhana
+      summary: Get Sadhana history
+      description: Returns paginated historical Sadhana entries for the authenticated devotee.
+      parameters:
+        - name: fromDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: toDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Sadhana history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSadhanaEntryApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sadhana/me/score-summary:
+    get:
+      tags:
+        - Sadhana
+      summary: Get Sadhana score summary
+      description: Returns backend-calculated weekly and monthly score summaries for the authenticated devotee.
+      responses:
+        '200':
+          description: Score summary retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaScoreSummaryApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sadhana/activities:
+    get:
+      tags:
+        - Sadhana
+      summary: Get Sadhana activities
+      description: |
+        Returns the configured Sadhana activities, their data types, and validation rules.
+        CRITICAL TODO: Populate exact activities, data types, and validation limits from the approved Sadhana workbook.
+      responses:
+        '200':
+          description: Sadhana activities retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaActivityListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 12. LEADERBOARD MODULE
+  # ============================================================================
+  /leaderboards/weekly/group:
+    get:
+      tags:
+        - Leaderboards
+      summary: Get weekly group leaderboard
+      description: |
+        Returns weekly ranking (Monday–Sunday, IST) for a specific Sadhana group.
+        Uses competition ranking (1, 2, 2, 4): equal scores share the same rank; stable secondary display ordering by uniqueId never alters rank.
+        Updated automatically when weekly scores permanently lock on Monday 11:59 PM IST.
+        Shows Top 5 by default (may include >5 entries if a tie crosses rank 5); full rankings may be requested via full=true where permitted.
+      parameters:
+        - name: groupId
+          in: query
+          required: false
+          description: Group UUID (defaults to user's group if omitted)
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: weekStartDate
+          in: query
+          required: false
+          description: Week start date (YYYY-MM-DD); defaults to current week
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: full
+          in: query
+          required: false
+          description: Request full ranking where permitted (default false shows top 5)
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Weekly group leaderboard retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaderboardApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /leaderboards/weekly/combined:
+    get:
+      tags:
+        - Leaderboards
+      summary: Get weekly combined leaderboard
+      description: |
+        Returns combined weekly ranking (Monday–Sunday, IST) across all four Sadhana groups (normalised).
+        Uses competition ranking (1, 2, 2, 4): equal scores share the same rank; stable secondary display ordering by uniqueId never alters rank.
+        Updated automatically when weekly scores permanently lock on Monday 11:59 PM IST.
+        Shows Top 5 by default (may include >5 entries if a tie crosses rank 5); full rankings may be requested via full=true where permitted.
+      parameters:
+        - name: weekStartDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: full
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Weekly combined leaderboard retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaderboardApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /leaderboards/monthly/group:
+    get:
+      tags:
+        - Leaderboards
+      summary: Get monthly group leaderboard
+      description: |
+        Returns monthly ranking for a specific Sadhana group using Option A (average of permanently locked weekly scores in the calendar month; missing weeks excluded, devotees with 0 locked weeks receive no artificial zero).
+        Uses competition ranking (1, 2, 2, 4) with stable secondary display ordering by uniqueId. Top 5 by default (including ties crossing rank 5).
+      parameters:
+        - name: groupId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: month
+          in: query
+          required: false
+          description: Target month in YYYY-MM format (defaults to current month)
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+            example: '2026-12'
+        - name: full
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Monthly group leaderboard retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaderboardApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /leaderboards/monthly/combined:
+    get:
+      tags:
+        - Leaderboards
+      summary: Get monthly combined leaderboard
+      description: |
+        Returns combined monthly ranking across all four Sadhana groups using Option A (average of permanently locked weekly scores in the calendar month; missing weeks excluded, devotees with 0 locked weeks receive no artificial zero).
+        Uses competition ranking (1, 2, 2, 4) with stable secondary display ordering by uniqueId. Top 5 by default (including ties crossing rank 5).
+      parameters:
+        - name: month
+          in: query
+          required: false
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+            example: '2026-12'
+        - name: full
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Monthly combined leaderboard retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaderboardApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /leaderboards/me:
+    get:
+      tags:
+        - Leaderboards
+      summary: Get current user's leaderboard rankings
+      description: Returns the authenticated devotee's weekly and monthly group and combined rankings.
+      responses:
+        '200':
+          description: User leaderboard summary retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyLeaderboardApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 13. SEVA MODULE
+  # ============================================================================
+  /seva/catalogue:
+    get:
+      tags:
+        - Seva
+      summary: Get Seva catalogue
+      description: |
+        Returns available Seva types for the user's centre.
+        TODO: Align exact Seva catalogue fields with the approved Seva workbook.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Seva catalogue retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaCatalogueApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/slots:
+    get:
+      tags:
+        - Seva
+      summary: Get available Seva slots
+      description: |
+        Returns Seva slots (Morning, Noon, Evening, etc.) and availability for a date range.
+        TODO: Confirm exact slot structure from the Seva workbook.
+      parameters:
+        - name: fromDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: toDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Seva slots retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaSlotApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/requests:
+    post:
+      tags:
+        - Seva
+      summary: Submit a Seva request
+      description: |
+        Allows an eligible devotee to submit a Seva request. IMs do not perform Seva.
+        TODO: Confirm complete Seva request approval and assignment workflow.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SevaRequestCreate'
+      responses:
+        '201':
+          description: Seva request submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/requests/me:
+    get:
+      tags:
+        - Seva
+      summary: Get own Seva requests
+      description: Returns paginated Seva requests submitted by the authenticated devotee.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Own Seva requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/requests/{id}:
+    patch:
+      tags:
+        - Seva
+      summary: Edit own eligible Seva request
+      description: |
+        Allows a devotee to edit their own Seva request when permitted by workflow status (e.g. PENDING).
+        Backend validates ownership and current workflow state.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SevaRequestUpdate'
+      responses:
+        '200':
+          description: Seva request updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Seva
+      summary: Withdraw eligible pending Seva request
+      description: Withdraws a pending Seva request owned by the authenticated devotee.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '204':
+          description: Seva request withdrawn successfully
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/requests/{id}/history:
+    get:
+      tags:
+        - Seva
+      summary: "[PROPOSED - PENDING APPROVAL] Get Seva request workflow history"
+      description: Proposed endpoint to view state transitions and audit history for a Seva request.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Seva request history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHistoryListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/roster/weekly:
+    get:
+      tags:
+        - Seva
+      summary: View complete weekly Seva roster
+      description: Devotees can view the complete weekly Seva roster for their centre.
+      parameters:
+        - name: weekStartDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+      responses:
+        '200':
+          description: Weekly Seva roster retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WeeklySevaRosterApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/assignments/me:
+    get:
+      tags:
+        - Seva
+      summary: Get own Seva assignments
+      description: Returns paginated Seva assignments for the authenticated devotee.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Own Seva assignments retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaAssignmentApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/assignments/{id}:
+    get:
+      tags:
+        - Seva
+      summary: Get Seva assignment details
+      description: Returns details for a specific Seva assignment.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Seva assignment details retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaAssignmentApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/assignments/{id}/history:
+    get:
+      tags:
+        - Seva
+      summary: "[PROPOSED - PENDING APPROVAL] Get Seva assignment workflow history"
+      description: Proposed endpoint to view assignment updates, change requests, completion reports, and IM verification history.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Seva assignment history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHistoryListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/assignments/{id}/change-requests:
+    post:
+      tags:
+        - Seva
+      summary: Request Seva assignment change
+      description: Submits a change request for an eligible Seva assignment, subject to IM review.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SevaAssignmentChangeRequestCreate'
+      responses:
+        '201':
+          description: Assignment change request submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaChangeRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/assignments/{id}/completion:
+    post:
+      tags:
+        - Seva
+      summary: Report Seva completion
+      description: |
+        Devotee reports completion of their assigned Seva.
+        IM verification is separate from completion reporting.
+        When reported during prescribed windows (Morning 05:00-10:00, Noon 11:00-15:00, Evening 17:00-21:00),
+        active residents receive a notification at reporting time.
+        TODO: Confirm timezone handling, boundary inclusivity, outside-window reporting rules, and active-resident recipient definition.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SevaCompletionReportRequest'
+      responses:
+        '201':
+          description: Seva completion reported
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaCompletionApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/completions/me:
+    get:
+      tags:
+        - Seva
+      summary: Get own Seva completion history
+      description: Returns paginated Seva completion reports and their IM verification status for the authenticated devotee.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Completion history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaCompletionApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 14. PREACHER MODULE
+  # ============================================================================
+  /preacher/dashboard:
+    get:
+      tags:
+        - Preacher
+      summary: Get preacher dashboard
+      description: Returns summary counts and pending action items for the authenticated preacher.
+      responses:
+        '200':
+          description: Preacher dashboard retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreacherDashboardApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/counselees:
+    get:
+      tags:
+        - Preacher
+      summary: List assigned counselees
+      description: |
+        Returns paginated assigned counselees for the authenticated preacher, including counselees outside the preacher's own centre.
+        View-only access to personal Sadhana and Seva records.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Assigned counselees retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDevoteeSummaryApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/centre-residents:
+    get:
+      tags:
+        - Preacher
+      summary: List active residents in own centre
+      description: |
+        Returns all active residents of the preacher's own centre regardless of counsellor assignment.
+        Grants view-only visibility of their Sadhana and Seva records; does not grant edit permission.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Centre residents retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedDevoteeSummaryApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/registrations/pending:
+    get:
+      tags:
+        - Preacher
+      summary: View pending registrations
+      description: Returns pending devotee registrations for centres where the preacher is authorised.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Pending registrations retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegistrationSummaryApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/registrations/{id}/decision:
+    post:
+      tags:
+        - Preacher
+      summary: Approve or reject a devotee registration
+      description: |
+        Any authorised preacher of the selected centre can approve or reject a pending registration.
+        A user cannot approve their own registration. Rejection requires a reason.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Registration decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationStatusApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/requests/pending:
+    get:
+      tags:
+        - Preacher
+      summary: View pending requests for preacher decision
+      description: Returns pending workflow requests for which the authenticated preacher has decision authority.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Pending preacher requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedPreacherRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/requests/{id}/decision:
+    post:
+      tags:
+        - Preacher
+      summary: Decide an eligible preacher request
+      description: |
+        Approves or rejects an eligible workflow request. A preacher cannot approve their own request.
+        Rejection requires a reason.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PreacherRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/onboarding/pending:
+    get:
+      tags:
+        - Preacher
+      summary: "[PROPOSED - PENDING APPROVAL] View pending preacher onboarding requests"
+      description: |
+        Proposed endpoint for reviewing preacher onboarding requests under Option A.
+        TODO: Confirm Option A approval authority and workflow.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Pending preacher onboarding requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRegistrationSummaryApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/onboarding/{id}/decision:
+    post:
+      tags:
+        - Preacher
+      summary: "[PROPOSED - PENDING APPROVAL] Decide a preacher onboarding request"
+      description: |
+        Proposed endpoint for approving or rejecting preacher onboarding under Option A.
+        TODO: Confirm Option A approval authority and workflow.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Preacher onboarding decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationStatusApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 15. IM (IN-CHARGE / MANAGER) MODULE
+  # ============================================================================
+  /im/dashboard:
+    get:
+      tags:
+        - IM
+      summary: Get IM dashboard
+      description: |
+        Returns Seva management summary for the active IM's authorised centre.
+        Only an active, authorised IM (who is a devotee account, never a preacher) may access IM endpoints.
+      responses:
+        '200':
+          description: IM dashboard retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImDashboardApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/requests:
+    get:
+      tags:
+        - IM
+      summary: View Seva requests in authorised centre
+      description: Returns paginated Seva requests for the IM's authorised centre.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PENDING, ASSIGNED, REJECTED, WITHDRAWN]
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Seva requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/assignments:
+    post:
+      tags:
+        - IM
+      summary: Create Seva assignment
+      description: |
+        Creates a Seva assignment within the IM's authorised centre.
+        IM accounts cannot be assigned to perform Seva.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SevaAssignmentCreateRequest'
+      responses:
+        '201':
+          description: Seva assignment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaAssignmentApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/assignments/{id}:
+    patch:
+      tags:
+        - IM
+      summary: Update Seva assignment
+      description: Updates an existing Seva assignment within the IM's authorised centre.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SevaAssignmentUpdateRequest'
+      responses:
+        '200':
+          description: Seva assignment updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaAssignmentApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/slots:
+    get:
+      tags:
+        - IM
+      summary: View Seva slots for authorised centre
+      description: Returns paginated Seva slots managed by the IM.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Seva slots retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaSlotApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/slots/{id}:
+    patch:
+      tags:
+        - IM
+      summary: Update Seva slot
+      description: Updates capacity or active status of a Seva slot in the IM's authorised centre.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SevaSlotUpdateRequest'
+      responses:
+        '200':
+          description: Seva slot updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaSlotApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/completions/pending:
+    get:
+      tags:
+        - IM
+      summary: View pending Seva completions
+      description: Returns Seva completion reports awaiting IM verification in the authorised centre.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Pending completions retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaCompletionApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/completions/{id}/decision:
+    post:
+      tags:
+        - IM
+      summary: Verify or reject a Seva completion report
+      description: |
+        IM verifies (APPROVE) or rejects (REJECT) a Seva completion report.
+        Mandatory rule: When decision is REJECT, a non-empty reason MUST be provided.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Completion decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaCompletionApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/change-requests:
+    get:
+      tags:
+        - IM
+      summary: View Seva assignment change requests
+      description: Returns paginated Seva assignment change requests for the IM's authorised centre.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Change requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaChangeRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/change-requests/{id}/decision:
+    post:
+      tags:
+        - IM
+      summary: Approve or reject a Seva assignment change request
+      description: |
+        IM approves or rejects an eligible Seva assignment change request.
+        Rejection requires a non-empty reason.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Change request decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaChangeRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/shortages:
+    get:
+      tags:
+        - IM
+      summary: View Seva shortages
+      description: Returns Seva slots with unfilled capacity in the IM's authorised centre.
+      parameters:
+        - name: fromDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: toDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Seva shortages retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaShortageApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/appointments/current:
+    get:
+      tags:
+        - IM
+      summary: "[PROPOSED - PENDING APPROVAL] Get current active IM appointment for a centre"
+      description: |
+        Proposed endpoint to look up the current active IM appointment.
+        TODO: Finalise appointment creation authority and lookup permissions.
+      x-proposed: true
+      parameters:
+        - name: centreId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Current IM appointment retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImAppointmentApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/appointments/history:
+    get:
+      tags:
+        - IM
+      summary: "[PROPOSED - PENDING APPROVAL] Get IM appointment history"
+      description: |
+        Proposed endpoint to view historical IM appointments. Historical appointment records must be preserved.
+        TODO: Finalise appointment viewing authority.
+      x-proposed: true
+      parameters:
+        - name: centreId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: IM appointment history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedImAppointmentApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/appointments:
+    post:
+      tags:
+        - IM
+      summary: "[PROPOSED - PENDING APPROVAL] Appoint an IM for a centre"
+      description: |
+        Proposed endpoint to appoint an IM.
+        Rules:
+        - Candidate must be a devotee account, never a preacher account.
+        - Any authorised preacher can approve an IM appointment.
+        - Outgoing IM appointment must formally end before a new IM takes over; backend prevents overlapping active appointments for the same centre.
+      x-proposed: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImAppointmentCreateRequest'
+      responses:
+        '201':
+          description: IM appointed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImAppointmentApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/appointments/{id}/terminate:
+    post:
+      tags:
+        - IM
+      summary: "[PROPOSED - PENDING APPROVAL] Formally terminate an active IM appointment"
+      description: |
+        Proposed endpoint to formally end an outgoing IM appointment before a new IM takes over.
+        Preserves historical appointment data.
+        TODO: Finalise appointment termination authority and rules.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImAppointmentTerminateRequest'
+      responses:
+        '200':
+          description: IM appointment terminated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImAppointmentApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 16. NOTIFICATIONS MODULE
+  # ============================================================================
+  /notifications:
+    get:
+      tags:
+        - Notifications
+      summary: Get notifications
+      description: Returns paginated in-app notification history for the authenticated user.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Notifications retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNotificationApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/unread-count:
+    get:
+      tags:
+        - Notifications
+      summary: Get unread notification count
+      description: Returns the count of unread notifications for the authenticated user.
+      responses:
+        '200':
+          description: Unread count retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCountApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/{id}/read:
+    patch:
+      tags:
+        - Notifications
+      summary: Mark a notification as read
+      description: Marks the specified notification belonging to the authenticated user as read.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/read-all:
+    patch:
+      tags:
+        - Notifications
+      summary: Mark all notifications as read
+      description: Marks all unread notifications for the authenticated user as read.
+      responses:
+        '200':
+          description: All notifications marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /devices/fcm-token:
+    post:
+      tags:
+        - Notifications
+      summary: Register or update FCM device token
+      description: Registers or updates a Firebase Cloud Messaging (FCM) device token for push notifications.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FcmTokenRequest'
+      responses:
+        '200':
+          description: Device token registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptyApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Notifications
+      summary: Remove FCM device token
+      description: Removes a registered FCM device token (e.g. on logout or device unregistration).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FcmTokenDeleteRequest'
+      responses:
+        '204':
+          description: Device token removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
+  # 17. CENTRE TRANSFER WORKFLOW (PROPOSED)
+  # ============================================================================
+  /centre-transfer-requests:
+    post:
+      tags:
+        - Centre Transfer (Proposed)
+      summary: "[PROPOSED - PENDING APPROVAL] Submit a centre transfer request"
+      description: |
+        Proposed endpoint to request a centre transfer and record the destination centre.
+        User's centre is updated only after the approved workflow completes, preserving centre history.
+        TODO: Confirm who initiates, approves, or rejects each centre transfer stage.
+      x-proposed: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CentreTransferRequestCreate'
+      responses:
+        '201':
+          description: Centre transfer request submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CentreTransferRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /centre-transfer-requests/me:
+    get:
+      tags:
+        - Centre Transfer (Proposed)
+      summary: "[PROPOSED - PENDING APPROVAL] Get own centre transfer requests"
+      description: Proposed endpoint to list centre transfer requests for the authenticated user.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Centre transfer requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCentreTransferRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /centre-transfer-requests/pending:
+    get:
+      tags:
+        - Centre Transfer (Proposed)
+      summary: "[PROPOSED - PENDING APPROVAL] View pending centre transfer requests"
+      description: |
+        Proposed endpoint for authorised approvers to view pending centre transfer requests.
+        TODO: Confirm exact approver roles and stage visibility.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Pending centre transfer requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCentreTransferRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /centre-transfer-requests/{id}/decision:
+    post:
+      tags:
+        - Centre Transfer (Proposed)
+      summary: "[PROPOSED - PENDING APPROVAL] Approve or reject a centre transfer request"
+      description: |
+        Proposed endpoint for centre transfer approval/rejection decisions.
+        Rejection requires a reason.
+        TODO: Confirm exact multi-stage approval workflow before implementation.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Centre transfer decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CentreTransferRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me/centre-history:
+    get:
+      tags:
+        - Centre Transfer (Proposed)
+      summary: "[PROPOSED - PENDING APPROVAL] Get own centre membership history"
+      description: Proposed endpoint to retrieve historical centre memberships and transfers for the authenticated user.
+      x-proposed: true
+      responses:
+        '200':
+          description: Centre history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditHistoryListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+# ==============================================================================
+# COMPONENTS
+# ==============================================================================
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access token passed as Authorization header (Bearer <access_token>)
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      description: Zero-based page index (default 0)
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    SizeParam:
+      name: size
+      in: query
+      required: false
+      description: Page size (default 20, max 100)
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdPathParam:
+      name: id
+      in: path
+      required: true
+      description: Resource UUID
+      schema:
+        $ref: '#/components/schemas/Uuid'
+
+  responses:
+    BadRequest:
+      description: Malformed request or validation failure
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Validation Failed
+            status: 400
+            detail: The submitted request contains invalid data.
+            instance: /api/v1/sadhana/me/entries
+            code: VALIDATION_ERROR
+            errors:
+              - field: entryDate
+                message: Entry date is required
+    Unauthorized:
+      description: Authentication required or token invalid/expired
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: Authentication is required to access this resource.
+            instance: /api/v1/users/me
+            code: UNAUTHORIZED
+    Forbidden:
+      description: Permission denied for the authenticated user
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Forbidden
+            status: 403
+            detail: You do not have permission to perform this action.
+            instance: /api/v1/im/dashboard
+            code: FORBIDDEN
+    NotFound:
+      description: Requested resource not found
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: The requested resource was not found.
+            instance: /api/v1/centres/550e8400-e29b-41d4-a716-446655440000
+            code: RESOURCE_NOT_FOUND
+    Conflict:
+      description: Business state conflict (e.g. duplicate entry, invalid state transition, overlapping appointment)
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Conflict
+            status: 409
+            detail: The operation conflicts with the current resource state.
+            instance: /api/v1/im/appointments
+            code: STATE_CONFLICT
+    TooManyRequests:
+      description: Rate limit exceeded
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Too Many Requests
+            status: 429
+            detail: Rate limit exceeded. Please try again later.
+            instance: /api/v1/auth/otp/request
+            code: RATE_LIMIT_EXCEEDED
+    InternalServerError:
+      description: Unexpected internal server error
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Internal Server Error
+            status: 500
+            detail: An unexpected error occurred.
+            instance: /api/v1/sadhana/me/entries
+            code: INTERNAL_ERROR
+
+  schemas:
+    # --------------------------------------------------------------------------
+    # Common Primitives & Wrappers
+    # --------------------------------------------------------------------------
+    Uuid:
+      type: string
+      format: uuid
+      example: 550e8400-e29b-41d4-a716-446655440000
+
+    Date:
+      type: string
+      format: date
+      description: Date in YYYY-MM-DD format
+      example: '2026-12-19'
+
+    DateTime:
+      type: string
+      format: date-time
+      description: ISO 8601 UTC timestamp
+      example: '2026-12-19T14:30:00Z'
+
+    PaginationMeta:
+      type: object
+      required:
+        - page
+        - size
+        - totalElements
+        - totalPages
+      properties:
+        page:
+          type: integer
+          minimum: 0
+          example: 0
+        size:
+          type: integer
+          minimum: 1
+          example: 20
+        totalElements:
+          type: integer
+          minimum: 0
+          example: 100
+        totalPages:
+          type: integer
+          minimum: 0
+          example: 5
+
+    FieldError:
+      type: object
+      required:
+        - field
+        - message
+      properties:
+        field:
+          type: string
+          example: entryDate
+        message:
+          type: string
+          example: Entry date is required
+
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details error response
+      required:
+        - type
+        - title
+        - status
+        - detail
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+          example: Validation Failed
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+          example: The submitted request contains invalid data.
+        instance:
+          type: string
+          example: /api/v1/sadhana/me/entries
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+
+    DecisionRequest:
+      description: Approval or rejection decision. Rejection requires a non-empty reason.
+      oneOf:
+        - type: object
+          required:
+            - decision
+          properties:
+            decision:
+              type: string
+              enum: [APPROVE]
+            reason:
+              type: string
+              nullable: true
+              example: null
+        - type: object
+          required:
+            - decision
+            - reason
+          properties:
+            decision:
+              type: string
+              enum: [REJECT]
+            reason:
+              type: string
+              minLength: 3
+              maxLength: 500
+              example: The assigned Seva was not completed as reported
+
+    AuditHistoryItem:
+      type: object
+      required:
+        - id
+        - action
+        - actorId
+        - timestamp
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        action:
+          type: string
+          example: UPDATED
+        actorId:
+          $ref: '#/components/schemas/Uuid'
+        actorName:
+          type: string
+          example: Preacher Name
+        previousValue:
+          type: string
+          nullable: true
+        newValue:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        timestamp:
+          $ref: '#/components/schemas/DateTime'
+
+    # --------------------------------------------------------------------------
+    # Auth Schemas
+    # --------------------------------------------------------------------------
+    OtpRequest:
+      type: object
+      required:
+        - mobileNumber
+        - purpose
+      properties:
+        mobileNumber:
+          type: string
+          example: '+919876543210'
+        purpose:
+          type: string
+          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE]
+          example: REGISTRATION
+
+    OtpRequestData:
+      type: object
+      required:
+        - expiresAt
+      properties:
+        expiresAt:
+          $ref: '#/components/schemas/DateTime'
+          description: OTP expiry timestamp (5 minutes from issuance)
+        resendAfterSeconds:
+          type: integer
+          description: Resend cooldown in seconds (confirmed 45 seconds)
+          example: 45
+
+    OtpVerifyRequest:
+      type: object
+      required:
+        - mobileNumber
+        - otp
+        - purpose
+      properties:
+        mobileNumber:
+          type: string
+          example: '+919876543210'
+        otp:
+          type: string
+          example: '123456'
+        purpose:
+          type: string
+          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE]
+          example: REGISTRATION
+
+    OtpVerifyData:
+      type: object
+      required:
+        - verificationToken
+        - expiresAt
+      properties:
+        verificationToken:
+          type: string
+          example: short-lived-verification-token
+        expiresAt:
+          $ref: '#/components/schemas/DateTime'
+
+    LoginRequest:
+      type: object
+      description: Mobile OTP login request using mobileNumber and verificationToken from /auth/otp/verify.
+      required:
+        - mobileNumber
+        - verificationToken
+      properties:
+        mobileNumber:
+          type: string
+          example: '+919876543210'
+        verificationToken:
+          type: string
+          example: short-lived-verification-token
+
+    RefreshTokenRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          example: refresh-token
+
+    LogoutRequest:
+      type: object
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          example: refresh-token
+
+    AuthData:
+      type: object
+      required:
+        - accessToken
+        - refreshToken
+        - tokenType
+        - expiresAt
+      properties:
+        accessToken:
+          type: string
+          example: jwt-access-token
+        refreshToken:
+          type: string
+          example: refresh-token
+        tokenType:
+          type: string
+          example: Bearer
+        expiresAt:
+          $ref: '#/components/schemas/DateTime'
+
+    # --------------------------------------------------------------------------
+    # Registration Schemas
+    # --------------------------------------------------------------------------
+    DevoteeRegistrationRequest:
+      type: object
+      description: Devotee registration request. Email and profile photo are optional; Member ID is auto-generated by backend.
+      required:
+        - verificationToken
+        - fullName
+        - centreId
+        - groupId
+        - counsellorId
+        - residenceStatus
+      properties:
+        verificationToken:
+          type: string
+          example: short-lived-verification-token
+        fullName:
+          type: string
+          example: Devotee Name
+        email:
+          type: string
+          format: email
+          nullable: true
+          example: devotee@example.com
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+        counsellorId:
+          $ref: '#/components/schemas/Uuid'
+        residenceStatus:
+          type: string
+          enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
+          example: ACTIVE_RESIDENT
+        profilePhotoUrl:
+          type: string
+          nullable: true
+          example: null
+
+    DevoteeRegistrationResubmitRequest:
+      type: object
+      required:
+        - fullName
+        - centreId
+        - groupId
+        - counsellorId
+        - residenceStatus
+      properties:
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+          nullable: true
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+        counsellorId:
+          $ref: '#/components/schemas/Uuid'
+        residenceStatus:
+          type: string
+          enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
+          example: ACTIVE_RESIDENT
+        profilePhotoUrl:
+          type: string
+          nullable: true
+
+    PreacherOnboardingRequest:
+      type: object
+      description: "TODO: Populate exact fields for Preacher Onboarding Option A."
+      required:
+        - fullName
+        - email
+        - centreId
+      properties:
+        verificationToken:
+          type: string
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+
+    RegistrationStatusData:
+      type: object
+      required:
+        - id
+        - status
+        - submittedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+          example: PENDING
+        rejectionReason:
+          type: string
+          nullable: true
+        submittedAt:
+          $ref: '#/components/schemas/DateTime'
+        reviewedAt:
+          $ref: '#/components/schemas/DateTime'
+          nullable: true
+
+    RegistrationSummary:
+      type: object
+      required:
+        - id
+        - fullName
+        - email
+        - centreId
+        - status
+        - submittedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        fullName:
+          type: string
+          example: Devotee Name
+        email:
+          type: string
+          format: email
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        centreName:
+          type: string
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+        residenceStatus:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+        submittedAt:
+          $ref: '#/components/schemas/DateTime'
+
+    RegistrationOptionsData:
+      type: object
+      required:
+        - centres
+        - groups
+        - counsellors
+        - residenceStatuses
+      properties:
+        centres:
+          type: array
+          items:
+            $ref: '#/components/schemas/CentreSummary'
+        groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupSummary'
+        counsellors:
+          type: array
+          items:
+            $ref: '#/components/schemas/CounsellorSummary'
+        residenceStatuses:
+          type: array
+          items:
+            type: string
+          example: [ACTIVE_RESIDENT]
+
+    # --------------------------------------------------------------------------
+    # User, Centre, Group & Counsellor Schemas
+    # --------------------------------------------------------------------------
+    CentreSummary:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          example: Centre Name
+
+    CentreDetail:
+      type: object
+      required:
+        - id
+        - name
+        - active
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          example: Centre Name
+        city:
+          type: string
+          nullable: true
+        active:
+          type: boolean
+          example: true
+
+    GroupSummary:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          example: Group A
+
+    CounsellorSummary:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          example: Preacher Name
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        centreName:
+          type: string
+
+    UserProfile:
+      type: object
+      description: Authenticated user profile. Never exposes passwords, OTPs, or refresh tokens.
+      required:
+        - id
+        - uniqueId
+        - fullName
+        - email
+        - mobileNumber
+        - role
+        - residenceStatus
+        - accountStatus
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        uniqueId:
+          type: string
+          description: Globally unique permanent Member ID with centre prefix (e.g. GGD-00001, NYC-00001)
+          example: GGD-00001
+        fullName:
+          type: string
+          example: Devotee Name
+        email:
+          type: string
+          format: email
+          example: devotee@example.com
+        mobileNumber:
+          type: string
+          example: '+919876543210'
+        role:
+          type: string
+          enum: [DEVOTEE, PREACHER, IM]
+          example: DEVOTEE
+        centre:
+          $ref: '#/components/schemas/CentreSummary'
+        group:
+          $ref: '#/components/schemas/GroupSummary'
+        counsellor:
+          $ref: '#/components/schemas/CounsellorSummary'
+        residenceStatus:
+          type: string
+          enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
+          example: ACTIVE_RESIDENT
+        accountStatus:
+          type: string
+          enum: [PENDING_APPROVAL, ACTIVE, REJECTED, SUSPENDED, DEACTIVATED]
+          example: ACTIVE
+        profilePhotoUrl:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    UpdateUserProfileRequest:
+      type: object
+      description: Editable user profile fields only. Role, IM status, and approval status cannot be modified here.
+      properties:
+        fullName:
+          type: string
+          minLength: 2
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        profilePhotoUrl:
+          type: string
+          nullable: true
+
+    MobileChangeRequest:
+      type: object
+      required:
+        - newMobileNumber
+      properties:
+        newMobileNumber:
+          type: string
+          example: '+919876543211'
+
+    MobileChangeVerifyRequest:
+      type: object
+      required:
+        - newMobileNumber
+        - otp
+      properties:
+        newMobileNumber:
+          type: string
+          example: '+919876543211'
+        otp:
+          type: string
+          example: '123456'
+
+    DevoteeSummary:
+      type: object
+      required:
+        - id
+        - uniqueId
+        - fullName
+        - residenceStatus
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        uniqueId:
+          type: string
+          example: DEV001
+        fullName:
+          type: string
+          example: Devotee Name
+        centreName:
+          type: string
+        groupName:
+          type: string
+        residenceStatus:
+          type: string
+          example: ACTIVE_RESIDENT
+
+    CounsellorChangeRequestCreate:
+      type: object
+      required:
+        - requestedCounsellorId
+      properties:
+        requestedCounsellorId:
+          $ref: '#/components/schemas/Uuid'
+        reason:
+          type: string
+          maxLength: 500
+
+    CounsellorChangeRequestData:
+      type: object
+      required:
+        - id
+        - devoteeId
+        - currentCounsellorId
+        - requestedCounsellorId
+        - status
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        currentCounsellorId:
+          $ref: '#/components/schemas/Uuid'
+        requestedCounsellorId:
+          $ref: '#/components/schemas/Uuid'
+        requestedCounsellorName:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+        reason:
+          type: string
+          nullable: true
+        decisionReason:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+        updatedAt:
+          $ref: '#/components/schemas/DateTime'
+
+    # --------------------------------------------------------------------------
+    # Sadhana Schemas
+    # --------------------------------------------------------------------------
+    SadhanaActivityInput:
+      type: object
+      description: Activity input supporting BOOLEAN, INTEGER, DECIMAL, TIME (HH:mm string), or ENUM (e.g. ON_TIME, LATE, ABSENT) per SadhanaActivityDefinition.
+      required:
+        - activityId
+        - value
+      properties:
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        value:
+          description: Activity value (boolean, integer, decimal number, HH:mm time string, or enum string)
+          oneOf:
+            - type: boolean
+            - type: integer
+            - type: number
+            - type: string
+
+    SadhanaEntryCreateRequest:
+      type: object
+      description: Client submits raw activity values only; backend calculates authoritative score.
+      required:
+        - entryDate
+        - activities
+      properties:
+        entryDate:
+          $ref: '#/components/schemas/Date'
+        activities:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SadhanaActivityInput'
+        remarks:
+          type: string
+          maxLength: 500
+          example: Completed today's Sadhana
+
+    SadhanaEntryCorrectRequest:
+      type: object
+      description: Corrects an existing Sadhana entry. Audit history is preserved; no score field allowed.
+      required:
+        - activities
+      properties:
+        activities:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/SadhanaActivityInput'
+        remarks:
+          type: string
+          maxLength: 500
+        correctionReason:
+          type: string
+          maxLength: 500
+
+    SadhanaActivityValue:
+      type: object
+      required:
+        - activityId
+        - activityName
+        - value
+      properties:
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        activityName:
+          type: string
+          example: Japa Rounds
+        value:
+          oneOf:
+            - type: boolean
+            - type: integer
+            - type: number
+            - type: string
+
+    SadhanaEntryData:
+      type: object
+      required:
+        - id
+        - userId
+        - entryDate
+        - activities
+        - calculatedScore
+        - locked
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        userId:
+          $ref: '#/components/schemas/Uuid'
+        entryDate:
+          $ref: '#/components/schemas/Date'
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/SadhanaActivityValue'
+        calculatedScore:
+          type: number
+          format: double
+          description: Calculated exclusively by the backend
+          example: 85
+        locked:
+          type: boolean
+          description: True once the weekly score is permanently locked (Monday 11:59 PM IST)
+          example: false
+        lockedAt:
+          $ref: '#/components/schemas/DateTime'
+          nullable: true
+        remarks:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+        updatedAt:
+          $ref: '#/components/schemas/DateTime'
+
+    SadhanaWeekData:
+      type: object
+      required:
+        - weekStartDate
+        - weekEndDate
+        - locked
+        - entries
+      properties:
+        weekStartDate:
+          $ref: '#/components/schemas/Date'
+        weekEndDate:
+          $ref: '#/components/schemas/Date'
+        locked:
+          type: boolean
+          description: True once weekly scores are permanently locked at Monday 11:59 PM IST
+          example: false
+        lockedAt:
+          $ref: '#/components/schemas/DateTime'
+          nullable: true
+        weeklyTotalScore:
+          type: number
+          format: double
+          example: 520
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/SadhanaEntryData'
+
+    SadhanaScoreSummaryData:
+      type: object
+      required:
+        - currentWeekScore
+        - currentMonthAverage
+      properties:
+        currentWeekScore:
+          type: number
+          format: double
+          example: 425
+        currentMonthAverage:
+          type: number
+          format: double
+          description: Excludes the current incomplete week
+          example: 84.5
+
+    SadhanaActivityDefinition:
+      type: object
+      description: |
+        Sadhana activity metadata aligned with the Sadhana Card workbook categories (BODY, SOUL, STUDIES_AND_CLEANLINESS).
+        Supports BOOLEAN, INTEGER, DECIMAL, TIME (HH:mm), and ENUM (e.g. ON_TIME, LATE, ABSENT).
+        Note: Card-filling marks (5/day on time, 0 late) and all activity scores are calculated exclusively by the backend.
+      required:
+        - id
+        - code
+        - name
+        - category
+        - valueType
+        - unit
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          description: Stable activity code (e.g. WAKE_UP_TIME, DAY_REST_MINUTES, TO_BED_TIME, JAPA_COMPLETION_TIME, SP_BOOK_READING_MINUTES, PRESCRIBED_HEARING_MINUTES, COMMON_COUNSELLOR_CLASS, MANGAL_ARTI_NA_TA, MORNING_CLASS, SHIKSHASHTAKAM_REPORTING, STUDY_HOURS, COLLEGE_CLASS_BUNKS, COLLEGE_CLASS_SLEEPS, CLEANLINESS, CLEANING_ALLOTTED_AREA, SKILL_LEARNING)
+          example: WAKE_UP_TIME
+        name:
+          type: string
+          example: Wake Up Time
+        category:
+          type: string
+          enum: [BODY, SOUL, STUDIES_AND_CLEANLINESS]
+          example: BODY
+        valueType:
+          type: string
+          enum: [BOOLEAN, INTEGER, DECIMAL, TIME, ENUM]
+          example: TIME
+        unit:
+          type: string
+          enum: [BOOLEAN, ROUNDS, MINUTES, HOURS, HH_MM, STATUS, COUNT]
+          example: HH_MM
+        allowedValues:
+          type: array
+          nullable: true
+          items:
+            type: string
+          example: [ON_TIME, LATE, ABSENT]
+        minValue:
+          type: number
+          nullable: true
+        maxValue:
+          type: number
+          nullable: true
+
+    # --------------------------------------------------------------------------
+    # Leaderboard Schemas
+    # --------------------------------------------------------------------------
+    LeaderboardEntry:
+      type: object
+      required:
+        - rank
+        - userId
+        - uniqueId
+        - devoteeName
+        - groupId
+        - groupName
+        - score
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          example: 1
+        userId:
+          $ref: '#/components/schemas/Uuid'
+        uniqueId:
+          type: string
+          example: DEV001
+        devoteeName:
+          type: string
+          example: Devotee Name
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+        groupName:
+          type: string
+          example: Group A
+        score:
+          type: number
+          format: double
+          example: 95
+
+    LeaderboardData:
+      type: object
+      required:
+        - rankingType
+        - periodLabel
+        - entries
+      properties:
+        rankingType:
+          type: string
+          enum: [WEEKLY_GROUP, WEEKLY_COMBINED, MONTHLY_GROUP, MONTHLY_COMBINED]
+          example: WEEKLY_GROUP
+        periodLabel:
+          type: string
+          example: 2026-12-14 to 2026-12-20
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardEntry'
+
+    MyLeaderboardData:
+      type: object
+      properties:
+        weeklyGroupRank:
+          $ref: '#/components/schemas/LeaderboardEntry'
+        weeklyCombinedRank:
+          $ref: '#/components/schemas/LeaderboardEntry'
+        monthlyGroupRank:
+          $ref: '#/components/schemas/LeaderboardEntry'
+        monthlyCombinedRank:
+          $ref: '#/components/schemas/LeaderboardEntry'
+
+    # --------------------------------------------------------------------------
+    # Seva Schemas
+    # --------------------------------------------------------------------------
+    SevaCatalogueItem:
+      type: object
+      required:
+        - id
+        - name
+        - active
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          example: Prasad Distribution
+        description:
+          type: string
+          nullable: true
+        active:
+          type: boolean
+          example: true
+
+    SevaSlot:
+      type: object
+      required:
+        - id
+        - name
+        - startTime
+        - endTime
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+          example: Morning
+        startTime:
+          type: string
+          example: '05:00'
+        endTime:
+          type: string
+          example: '10:00'
+        capacity:
+          type: integer
+          nullable: true
+        assignedCount:
+          type: integer
+          nullable: true
+        active:
+          type: boolean
+          example: true
+
+    SevaRequestCreate:
+      type: object
+      required:
+        - sevaId
+        - slotId
+        - requestedDate
+      properties:
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        slotId:
+          $ref: '#/components/schemas/Uuid'
+        requestedDate:
+          $ref: '#/components/schemas/Date'
+        remarks:
+          type: string
+          maxLength: 500
+
+    SevaRequestUpdate:
+      type: object
+      properties:
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        slotId:
+          $ref: '#/components/schemas/Uuid'
+        requestedDate:
+          $ref: '#/components/schemas/Date'
+        remarks:
+          type: string
+          maxLength: 500
+
+    SevaRequestData:
+      type: object
+      required:
+        - id
+        - devoteeId
+        - sevaId
+        - sevaName
+        - slotId
+        - requestedDate
+        - status
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        sevaName:
+          type: string
+        slotId:
+          $ref: '#/components/schemas/Uuid'
+        slotName:
+          type: string
+        requestedDate:
+          $ref: '#/components/schemas/Date'
+        status:
+          type: string
+          enum: [PENDING, ASSIGNED, ALTERNATIVE_SEVA_ASSIGNED, REJECTED, WITHDRAWN]
+        remarks:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    SevaAssignmentData:
+      type: object
+      required:
+        - id
+        - devoteeId
+        - devoteeName
+        - sevaId
+        - sevaName
+        - assignmentDate
+        - slot
+        - status
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+          example: Devotee Name
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        sevaName:
+          type: string
+          example: Seva Name
+        assignmentDate:
+          $ref: '#/components/schemas/Date'
+        slot:
+          $ref: '#/components/schemas/SevaSlot'
+        status:
+          type: string
+          description: "TODO: Confirm final status enumeration across Seva APIs"
+          enum: [ASSIGNED, COMPLETED_REPORTED, VERIFIED, REJECTED, CANCELLED]
+          example: ASSIGNED
+
+    WeeklySevaRosterData:
+      type: object
+      required:
+        - weekStartDate
+        - weekEndDate
+        - assignments
+      properties:
+        weekStartDate:
+          $ref: '#/components/schemas/Date'
+        weekEndDate:
+          $ref: '#/components/schemas/Date'
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaAssignmentData'
+
+    SevaAssignmentCreateRequest:
+      type: object
+      required:
+        - devoteeId
+        - sevaId
+        - slotId
+        - assignmentDate
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        slotId:
+          $ref: '#/components/schemas/Uuid'
+        assignmentDate:
+          $ref: '#/components/schemas/Date'
+        requestId:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+
+    SevaAssignmentUpdateRequest:
+      type: object
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        slotId:
+          $ref: '#/components/schemas/Uuid'
+        assignmentDate:
+          $ref: '#/components/schemas/Date'
+        status:
+          type: string
+          enum: [ASSIGNED, CANCELLED]
+
+    SevaSlotUpdateRequest:
+      type: object
+      properties:
+        capacity:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+
+    SevaAssignmentChangeRequestCreate:
+      type: object
+      required:
+        - reason
+      properties:
+        requestedSlotId:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+        requestedDate:
+          $ref: '#/components/schemas/Date'
+          nullable: true
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    SevaChangeRequestData:
+      type: object
+      required:
+        - id
+        - assignmentId
+        - devoteeId
+        - status
+        - reason
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        assignmentId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        requestedSlotId:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+        requestedDate:
+          $ref: '#/components/schemas/Date'
+          nullable: true
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+        reason:
+          type: string
+        decisionReason:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    SevaCompletionReportRequest:
+      type: object
+      required:
+        - completed
+      properties:
+        completed:
+          type: boolean
+          example: true
+        remarks:
+          type: string
+          maxLength: 500
+          example: Seva completed
+
+    SevaCompletionData:
+      type: object
+      required:
+        - id
+        - assignmentId
+        - completed
+        - reportedAt
+        - verificationStatus
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        assignmentId:
+          $ref: '#/components/schemas/Uuid'
+        completed:
+          type: boolean
+          example: true
+        reportedAt:
+          $ref: '#/components/schemas/DateTime'
+        verificationStatus:
+          type: string
+          enum: [NOT_REPORTED, AWAITING_VERIFICATION, VERIFIED, REJECTED, LATE_AWAITING_VERIFICATION, LATE_VERIFIED, LATE_REJECTED]
+          example: AWAITING_VERIFICATION
+        remarks:
+          type: string
+          nullable: true
+          example: Seva completed
+        rejectionReason:
+          type: string
+          nullable: true
+
+    SevaShortageItem:
+      type: object
+      required:
+        - sevaId
+        - sevaName
+        - slot
+        - date
+        - requiredCount
+        - assignedCount
+        - shortageCount
+      properties:
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        sevaName:
+          type: string
+        slot:
+          $ref: '#/components/schemas/SevaSlot'
+        date:
+          $ref: '#/components/schemas/Date'
+        requiredCount:
+          type: integer
+        assignedCount:
+          type: integer
+        shortageCount:
+          type: integer
+
+    # --------------------------------------------------------------------------
+    # Preacher, IM, Notification & Centre Transfer Schemas
+    # --------------------------------------------------------------------------
+    PreacherDashboardData:
+      type: object
+      required:
+        - counseleeCount
+        - centreResidentCount
+        - pendingRegistrationsCount
+        - pendingRequestsCount
+      properties:
+        counseleeCount:
+          type: integer
+        centreResidentCount:
+          type: integer
+        pendingRegistrationsCount:
+          type: integer
+        pendingRequestsCount:
+          type: integer
+
+    PreacherRequestData:
+      type: object
+      required:
+        - id
+        - requestType
+        - requesterId
+        - status
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        requestType:
+          type: string
+          example: COUNSELLOR_CHANGE
+        requesterId:
+          $ref: '#/components/schemas/Uuid'
+        requesterName:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    ImDashboardData:
+      type: object
+      required:
+        - centreId
+        - pendingRequestsCount
+        - pendingCompletionsCount
+        - pendingChangeRequestsCount
+        - activeShortagesCount
+      properties:
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        pendingRequestsCount:
+          type: integer
+        pendingCompletionsCount:
+          type: integer
+        pendingChangeRequestsCount:
+          type: integer
+        activeShortagesCount:
+          type: integer
+
+    ImAppointmentData:
+      type: object
+      required:
+        - id
+        - centreId
+        - devoteeId
+        - devoteeName
+        - status
+        - startedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+        status:
+          type: string
+          enum: [ACTIVE, ENDED]
+        startedAt:
+          $ref: '#/components/schemas/DateTime'
+        endedAt:
+          $ref: '#/components/schemas/DateTime'
+          nullable: true
+
+    ImAppointmentCreateRequest:
+      type: object
+      description: "TODO: Finalise appointment creation authority, fields, and dates."
+      required:
+        - centreId
+        - devoteeId
+      properties:
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        notes:
+          type: string
+          maxLength: 500
+
+    ImAppointmentTerminateRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+
+    NotificationData:
+      type: object
+      required:
+        - id
+        - title
+        - body
+        - type
+        - read
+        - mandatory
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        title:
+          type: string
+        body:
+          type: string
+        type:
+          type: string
+          example: SEVA_COMPLETION
+        read:
+          type: boolean
+        mandatory:
+          type: boolean
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    UnreadCountData:
+      type: object
+      required:
+        - unreadCount
+      properties:
+        unreadCount:
+          type: integer
+          minimum: 0
+          example: 3
+
+    FcmTokenRequest:
+      type: object
+      required:
+        - token
+        - platform
+      properties:
+        token:
+          type: string
+        platform:
+          type: string
+          enum: [ANDROID, IOS, WEB]
+
+    FcmTokenDeleteRequest:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+
+    CentreTransferRequestCreate:
+      type: object
+      required:
+        - destinationCentreId
+      properties:
+        destinationCentreId:
+          $ref: '#/components/schemas/Uuid'
+        reason:
+          type: string
+          maxLength: 500
+
+    CentreTransferRequestData:
+      type: object
+      required:
+        - id
+        - userId
+        - sourceCentreId
+        - destinationCentreId
+        - status
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        userId:
+          $ref: '#/components/schemas/Uuid'
+        sourceCentreId:
+          $ref: '#/components/schemas/Uuid'
+        destinationCentreId:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          enum: [PENDING_CURRENT_COUNSELLOR, PENDING_DESTINATION_PREACHER, APPROVED, REJECTED]
+          description: Requires two mandatory approvals — current assigned counsellor and designated preacher of destination centre.
+        reason:
+          type: string
+          nullable: true
+        decisionReason:
+          type: string
+          nullable: true
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    # --------------------------------------------------------------------------
+    # Standard Success & Paginated Response Wrappers
+    # --------------------------------------------------------------------------
+    EmptyApiResponse:
+      type: object
+      required:
+        - success
+        - message
+        - data
+        - meta
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          type: object
+          nullable: true
+          example: null
+        meta:
+          nullable: true
+          example: null
+
+    OtpRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: OTP sent successfully
+        data:
+          $ref: '#/components/schemas/OtpRequestData'
+        meta:
+          nullable: true
+          example: null
+
+    OtpVerifyApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: OTP verified successfully
+        data:
+          $ref: '#/components/schemas/OtpVerifyData'
+        meta:
+          nullable: true
+          example: null
+
+    AuthApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Login successful
+        data:
+          $ref: '#/components/schemas/AuthData'
+        meta:
+          nullable: true
+          example: null
+
+    RegistrationStatusApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Registration status retrieved
+        data:
+          $ref: '#/components/schemas/RegistrationStatusData'
+        meta:
+          nullable: true
+          example: null
+
+    RegistrationOptionsApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Registration options retrieved
+        data:
+          $ref: '#/components/schemas/RegistrationOptionsData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedRegistrationSummaryApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/RegistrationSummary'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    UserProfileApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: User profile retrieved
+        data:
+          $ref: '#/components/schemas/UserProfile'
+        meta:
+          nullable: true
+          example: null
+
+    AuditHistoryListApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: History retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditHistoryItem'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedAuditHistoryApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditHistoryItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginatedDevoteeSummaryApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/DevoteeSummary'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginatedCentreApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CentreSummary'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    CentreApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Centre details retrieved
+        data:
+          $ref: '#/components/schemas/CentreDetail'
+        meta:
+          nullable: true
+          example: null
+
+    GroupListApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Groups retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/GroupSummary'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedCounsellorSummaryApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CounsellorSummary'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    CounsellorChangeRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/CounsellorChangeRequestData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedCounsellorChangeRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CounsellorChangeRequestData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    SadhanaWeekApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Sadhana week retrieved
+        data:
+          $ref: '#/components/schemas/SadhanaWeekData'
+        meta:
+          nullable: true
+          example: null
+
+    SadhanaEntryApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Sadhana entry saved
+        data:
+          $ref: '#/components/schemas/SadhanaEntryData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedSadhanaEntryApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SadhanaEntryData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    SadhanaScoreSummaryApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Score summary retrieved
+        data:
+          $ref: '#/components/schemas/SadhanaScoreSummaryData'
+        meta:
+          nullable: true
+          example: null
+
+    SadhanaActivityListApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Sadhana activities retrieved
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SadhanaActivityDefinition'
+        meta:
+          nullable: true
+          example: null
+
+    LeaderboardApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Leaderboard retrieved
+        data:
+          $ref: '#/components/schemas/LeaderboardData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+          nullable: true
+
+    MyLeaderboardApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Rankings retrieved
+        data:
+          $ref: '#/components/schemas/MyLeaderboardData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedSevaCatalogueApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaCatalogueItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginatedSevaSlotApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaSlot'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    SevaSlotApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Seva slot updated
+        data:
+          $ref: '#/components/schemas/SevaSlot'
+        meta:
+          nullable: true
+          example: null
+
+    SevaRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/SevaRequestData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedSevaRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaRequestData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    WeeklySevaRosterApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Weekly roster retrieved
+        data:
+          $ref: '#/components/schemas/WeeklySevaRosterData'
+        meta:
+          nullable: true
+          example: null
+
+    SevaAssignmentApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/SevaAssignmentData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedSevaAssignmentApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaAssignmentData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    SevaChangeRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/SevaChangeRequestData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedSevaChangeRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaChangeRequestData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    SevaCompletionApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/SevaCompletionData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedSevaCompletionApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaCompletionData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginatedSevaShortageApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaShortageItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PreacherDashboardApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Dashboard retrieved
+        data:
+          $ref: '#/components/schemas/PreacherDashboardData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedPreacherRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PreacherRequestData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PreacherRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/PreacherRequestData'
+        meta:
+          nullable: true
+          example: null
+
+    ImDashboardApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Dashboard retrieved
+        data:
+          $ref: '#/components/schemas/ImDashboardData'
+        meta:
+          nullable: true
+          example: null
+
+    ImAppointmentApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/ImAppointmentData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedImAppointmentApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImAppointmentData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginatedNotificationApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotificationData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    NotificationApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Notification updated
+        data:
+          $ref: '#/components/schemas/NotificationData'
+        meta:
+          nullable: true
+          example: null
+
+    UnreadCountApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Unread count retrieved
+        data:
+          $ref: '#/components/schemas/UnreadCountData'
+        meta:
+          nullable: true
+          example: null
+
+    CentreTransferRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/CentreTransferRequestData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedCentreTransferRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/CentreTransferRequestData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
