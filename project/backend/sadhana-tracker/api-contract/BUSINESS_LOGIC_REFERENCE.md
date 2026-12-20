@@ -4,6 +4,7 @@
 
 ---
 
+
 ## 1. Architecture & API Standards
 - **Stack:** Java 21, Spring Boot 3.5.x, PostgreSQL, Spring Data JPA/Hibernate, Flyway, Spring Security (JWT Bearer), Firebase Cloud Messaging (FCM), Flutter + Riverpod frontend.
 - **Package Structure (`com.sadhana`):** `config`, `common/{response,exception,util}`, `security`, `auth/{controller,service,repository,entity,dto}`, `user/{controller,service,repository,entity,dto}`, `centre`, `group`, `registration`, `counsellor` *(to add)*, `sadhana`, `leaderboard`, `seva`, `preacher`, `im`, `notification`.
