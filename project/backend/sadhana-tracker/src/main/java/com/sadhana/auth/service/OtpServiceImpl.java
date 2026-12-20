@@ -1,0 +1,141 @@
+package com.sadhana.auth.service;
+
+import com.sadhana.auth.dto.OtpRequestResponse;
+import com.sadhana.auth.dto.OtpVerifyResponse;
+import com.sadhana.auth.entity.OtpPurpose;
+import com.sadhana.auth.entity.OtpVerification;
+import com.sadhana.auth.repository.OtpVerificationRepository;
+import com.sadhana.common.exception.RateLimitExceededException;
+import com.sadhana.common.exception.UnauthorizedException;
+import com.sadhana.common.util.TokenHashUtil;
+import com.sadhana.config.OtpProperties;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
+
+@Service
+public class OtpServiceImpl implements OtpService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private final OtpVerificationRepository otpRepository;
+    private final OtpProperties otpProperties;
+    private final OtpSender otpSender;
+
+    public OtpServiceImpl(
+            OtpVerificationRepository otpRepository,
+            OtpProperties otpProperties,
+            OtpSender otpSender
+    ) {
+        this.otpRepository = otpRepository;
+        this.otpProperties = otpProperties;
+        this.otpSender = otpSender;
+    }
+
+    @Override
+    @Transactional
+    public OtpRequestResponse requestOtp(String mobileNumber, OtpPurpose purpose) {
+        Instant now = Instant.now();
+
+        otpRepository.findTopByMobileNumberAndPurposeOrderByCreatedAtDesc(mobileNumber, purpose)
+                .ifPresent(latest -> {
+                    Instant allowedAt = latest.getCreatedAt()
+                            .plusSeconds(otpProperties.resendCooldownSeconds());
+                    if (now.isBefore(allowedAt)) {
+                        long waitSeconds = ChronoUnit.SECONDS.between(now, allowedAt) + 1;
+                        throw new RateLimitExceededException(
+                                "Please wait " + waitSeconds + " seconds before requesting another OTP.");
+                    }
+                });
+
+        String rawOtp = generateNumericOtp(otpProperties.length());
+        Instant expiresAt = now.plus(otpProperties.expiryMinutes(), ChronoUnit.MINUTES);
+
+        OtpVerification record = new OtpVerification();
+        record.setMobileNumber(mobileNumber);
+        record.setPurpose(purpose);
+        record.setOtpHash(TokenHashUtil.sha256Hex(rawOtp));
+        record.setExpiresAt(expiresAt);
+        otpRepository.save(record);
+
+        otpSender.sendOtp(mobileNumber, rawOtp, purpose);
+
+        return new OtpRequestResponse(expiresAt, otpProperties.resendCooldownSeconds());
+    }
+
+    @Override
+    @Transactional
+    public OtpVerifyResponse verifyOtp(String mobileNumber, String otp, OtpPurpose purpose) {
+        Instant now = Instant.now();
+
+        OtpVerification record = otpRepository
+                .findTopByMobileNumberAndPurposeOrderByCreatedAtDesc(mobileNumber, purpose)
+                .orElseThrow(() -> new UnauthorizedException("OTP_NOT_FOUND", "No active OTP found for this mobile number."));
+
+        if (record.isVerified()) {
+            throw new UnauthorizedException("OTP_ALREADY_USED", "This OTP has already been used.");
+        }
+        if (now.isAfter(record.getExpiresAt())) {
+            throw new UnauthorizedException("OTP_EXPIRED", "OTP has expired. Please request a new one.");
+        }
+        if (!TokenHashUtil.sha256Hex(otp).equals(record.getOtpHash())) {
+            // Unlimited attempts confirmed: do not lock or invalidate record on wrong OTP.
+            throw new UnauthorizedException("INVALID_OTP", "The submitted OTP is incorrect.");
+        }
+
+        String rawVerificationToken = generateRandomToken();
+        Instant tokenExpiresAt = now.plus(otpProperties.verificationTokenExpiryMinutes(), ChronoUnit.MINUTES);
+
+        record.setVerified(true);
+        record.setVerificationTokenHash(TokenHashUtil.sha256Hex(rawVerificationToken));
+        record.setVerificationTokenExpiresAt(tokenExpiresAt);
+        otpRepository.save(record);
+
+        return new OtpVerifyResponse(rawVerificationToken, tokenExpiresAt);
+    }
+
+    @Override
+    @Transactional
+    public void consumeVerificationToken(String mobileNumber, String verificationToken, OtpPurpose purpose) {
+        Instant now = Instant.now();
+        String tokenHash = TokenHashUtil.sha256Hex(verificationToken);
+
+        OtpVerification record = otpRepository
+                .findByVerificationTokenHashAndPurpose(tokenHash, purpose)
+                .orElseThrow(() -> new UnauthorizedException(
+                        "INVALID_VERIFICATION_TOKEN", "Invalid verification token."));
+
+        if (!record.getMobileNumber().equals(mobileNumber)) {
+            throw new UnauthorizedException(
+                    "INVALID_VERIFICATION_TOKEN", "Verification token does not match mobile number.");
+        }
+        if (record.isVerificationTokenConsumed()) {
+            throw new UnauthorizedException(
+                    "VERIFICATION_TOKEN_USED", "Verification token has already been consumed.");
+        }
+        if (record.getVerificationTokenExpiresAt() == null
+                || now.isAfter(record.getVerificationTokenExpiresAt())) {
+            throw new UnauthorizedException(
+                    "VERIFICATION_TOKEN_EXPIRED", "Verification token has expired. Please verify OTP again.");
+        }
+
+        record.setVerificationTokenConsumed(true);
+        otpRepository.save(record);
+    }
+
+    private String generateNumericOtp(int length) {
+        int bound = (int) Math.pow(10, length);
+        int value = SECURE_RANDOM.nextInt(bound);
+        return String.format("%0" + length + "d", value);
+    }
+
+    private String generateRandomToken() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+}

@@ -3,6 +3,7 @@ package com.sadhana.common.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -79,6 +80,17 @@ public class GlobalExceptionHandler {
                 "You do not have permission to perform this action.", request.getRequestURI(),
                 "FORBIDDEN", null);
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ProblemDetail> handleDataIntegrityViolation(
+            DataIntegrityViolationException ex, HttpServletRequest request) {
+        ProblemDetail problem = buildProblem(HttpStatus.CONFLICT, "Conflict",
+                "A record with the same unique identifier already exists.", request.getRequestURI(),
+                "DUPLICATE_RESOURCE", null);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problem);
     }
