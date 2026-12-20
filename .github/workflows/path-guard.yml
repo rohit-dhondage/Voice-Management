@@ -1,0 +1,27 @@
+name: Restrict Frontend PR Paths
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  check-paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Block non-frontend changes from collaborators
+        if: github.actor != 'rohit-dhondage'
+        run: |
+          CHANGED=$(git diff --name-only origin/main...HEAD)
+          echo "Changed files:"
+          echo "$CHANGED"
+          NON_FRONTEND=$(echo "$CHANGED" | grep -v '^project/frontend/' || true)
+          if [ -n "$NON_FRONTEND" ]; then
+            echo "ERROR: Collaborators can only modify files under project/frontend/."
+            echo "Disallowed files:"
+            echo "$NON_FRONTEND"
+            exit 1
+          fi
