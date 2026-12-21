@@ -54,7 +54,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/centres", "/api/v1/groups").permitAll()
                         .requestMatchers("/api/v1/preacher/**").hasRole("PREACHER")
-                        .requestMatchers("/api/v1/im/**").hasRole("IM")
+                        .requestMatchers("/api/v1/im/dashboard", "/api/v1/im/seva/**").hasRole("IM")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

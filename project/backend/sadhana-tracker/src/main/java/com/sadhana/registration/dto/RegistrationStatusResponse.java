@@ -1,0 +1,16 @@
+package com.sadhana.registration.dto;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * Registration status response matching openapi.yaml RegistrationStatusData.
+ */
+public record RegistrationStatusResponse(
+        UUID id,
+        String status,
+        String rejectionReason,
+        Instant submittedAt,
+        Instant reviewedAt
+) {
+}

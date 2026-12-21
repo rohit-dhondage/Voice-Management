@@ -101,6 +101,20 @@ public class OtpServiceImpl implements OtpService {
     @Override
     @Transactional
     public void consumeVerificationToken(String mobileNumber, String verificationToken, OtpPurpose purpose) {
+        OtpVerification record = validateAndConsumeToken(verificationToken, purpose);
+        if (!record.getMobileNumber().equals(mobileNumber)) {
+            throw new UnauthorizedException(
+                    "INVALID_VERIFICATION_TOKEN", "Verification token does not match mobile number.");
+        }
+    }
+
+    @Override
+    @Transactional
+    public String consumeVerificationTokenAndGetMobile(String verificationToken, OtpPurpose purpose) {
+        return validateAndConsumeToken(verificationToken, purpose).getMobileNumber();
+    }
+
+    private OtpVerification validateAndConsumeToken(String verificationToken, OtpPurpose purpose) {
         Instant now = Instant.now();
         String tokenHash = TokenHashUtil.sha256Hex(verificationToken);
 
@@ -109,10 +123,6 @@ public class OtpServiceImpl implements OtpService {
                 .orElseThrow(() -> new UnauthorizedException(
                         "INVALID_VERIFICATION_TOKEN", "Invalid verification token."));
 
-        if (!record.getMobileNumber().equals(mobileNumber)) {
-            throw new UnauthorizedException(
-                    "INVALID_VERIFICATION_TOKEN", "Verification token does not match mobile number.");
-        }
         if (record.isVerificationTokenConsumed()) {
             throw new UnauthorizedException(
                     "VERIFICATION_TOKEN_USED", "Verification token has already been consumed.");
@@ -125,6 +135,7 @@ public class OtpServiceImpl implements OtpService {
 
         record.setVerificationTokenConsumed(true);
         otpRepository.save(record);
+        return record;
     }
 
     private String generateNumericOtp(int length) {

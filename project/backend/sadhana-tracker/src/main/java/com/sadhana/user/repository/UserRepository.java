@@ -1,6 +1,7 @@
 package com.sadhana.user.repository;
 
 import com.sadhana.user.entity.AccountStatus;
+import com.sadhana.user.entity.ResidenceStatus;
 import com.sadhana.user.entity.User;
 import com.sadhana.user.entity.UserRole;
 import org.springframework.data.domain.Page;
@@ -32,4 +33,15 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Page<User> findByRoleAndCentreIdAndAccountStatusOrderByFullNameAsc(
             UserRole role, UUID centreId, AccountStatus accountStatus, Pageable pageable);
+
+    Page<User> findByCounsellorIdAndAccountStatusOrderByFullNameAsc(
+            UUID counsellorId, AccountStatus accountStatus, Pageable pageable);
+
+    Page<User> findByCentreIdAndResidenceStatusAndAccountStatusOrderByFullNameAsc(
+            UUID centreId, ResidenceStatus residenceStatus, AccountStatus accountStatus, Pageable pageable);
+
+    long countByCounsellorIdAndAccountStatus(UUID counsellorId, AccountStatus accountStatus);
+
+    long countByCentreIdAndResidenceStatusAndAccountStatus(
+            UUID centreId, ResidenceStatus residenceStatus, AccountStatus accountStatus);
 }
