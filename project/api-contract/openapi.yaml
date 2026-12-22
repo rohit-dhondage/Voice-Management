@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: VOICE Sadhana Tracker & Seva Management API
-  version: 0.2.0
+  version: 0.3.0
   description: |
-    Working draft (v0.2.0) OpenAPI 3.0.3 contract for the VOICE Sadhana Tracker & Seva Management system.
-    STATUS: Working draft — requires finalisation of all TODO items before production implementation.
+    OpenAPI 3.0.3 contract for the VOICE Sadhana Tracker & Seva Management system (v0.3.0).
+    Incorporates Seva v2 (direct booking & devotee-to-devotee replacement) and all 24 confirmed business decisions.
 
     Conventions:
     - Base path: /api/v1
@@ -12,15 +12,16 @@ info:
     - Property naming: camelCase
     - IDs: UUID strings
     - Dates: YYYY-MM-DD
-    - Timestamps: ISO 8601 UTC
+    - Timestamps: ISO 8601 UTC (business rules evaluated in IST / Asia/Kolkata)
     - Authentication: JWT Bearer (Authorization: Bearer <access_token>)
     - Pagination: page (default 0), size (default 20, max 100)
 
-    Security & Integrity Rules:
-    - Backend calculates all Sadhana scores; clients submit activity values only.
-    - Backend determines userId, role, centre permissions, counsellor relationship, IM appointment, and active/inactive status.
-    - Historical Sadhana entries cannot be deleted; corrections preserve audit history.
-    - Rejection decisions (e.g. IM completion rejection) require a non-empty reason.
+    Confirmed Security & Integrity Rules:
+    - Backend calculates all Sadhana scores, streaks, consistency %, and leaderboard rankings.
+    - Backend determines userId, role, centre permissions, counsellor relationship, IM appointment, break status, and active/inactive status.
+    - Sadhana weeks lock permanently at Tuesday 00:00:00 IST exclusive (Monday 11:59:59 PM IST); locked weeks allow no new entries and no edits.
+    - Historical Sadhana entries cannot be deleted; pre-lock corrections preserve immutable audit history.
+    - Rejection decisions require a non-empty reason.
 
 servers:
   - url: /api/v1
@@ -276,8 +277,8 @@ paths:
         - Registration
       summary: Check own registration status
       description: |
-        Returns the current status of the devotee's registration (e.g. PENDING, APPROVED, REJECTED) and any rejection reason.
-        TODO: Confirm temporary verification mechanism when checking pre-login registration status vs JWT-authenticated access.
+        Returns the current status of the devotee's registration (PENDING, APPROVED, REJECTED) and any rejection reason.
+        Pending or rejected users verify by OTP again and receive a limited token allowing only registration status, resubmit, and logout.
       responses:
         '200':
           description: Registration status retrieved
@@ -298,9 +299,8 @@ paths:
         - Registration
       summary: Resubmit a rejected registration
       description: |
-        Allows a devotee whose registration was REJECTED to update details and resubmit for approval.
+        Allows a devotee whose registration was REJECTED to update details and resubmit for approval using their limited token.
         Backend validates that the current registration state is REJECTED.
-        TODO: Confirm temporary verification mechanism if resubmission occurs before full login access.
       requestBody:
         required: true
         content:
@@ -509,6 +509,123 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /users/me/profile-photo:
+    post:
+      tags:
+        - Users
+      summary: Upload profile photo
+      description: |
+        Uploads a profile photo (JPEG, PNG, or WebP, max 5 MB) and returns the stored URL.
+        During registration, upload may use the single-use verificationToken.
+      x-proposed: true
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Profile photo uploaded successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilePhotoUploadApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me/break:
+    put:
+      tags:
+        - Users
+      summary: Toggle On Break status for Seva
+      description: |
+        Self-service toggle for Seva break (separate from counsellor-approved TEMPORARILY_INACTIVE).
+        Blocked (409) while the devotee holds booked Sevas from today onward not covered by an accepted replacement.
+        While On Break, Sadhana tracking and leaderboard eligibility continue normally.
+      x-proposed: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OnBreakToggleRequest'
+      responses:
+        '200':
+          description: On Break status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /residence-status-requests:
+    post:
+      tags:
+        - Users
+      summary: Submit residence status change request
+      description: Devotee requests a change in residence status (ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE). Only current assigned counsellor can approve or reject.
+      x-proposed: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResidenceStatusChangeCreateRequest'
+      responses:
+        '201':
+          description: Residence status change request submitted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResidenceStatusChangeApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /residence-status-requests/me:
+    get:
+      tags:
+        - Users
+      summary: Get own residence status change requests
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      x-proposed: true
+      responses:
+        '200':
+          description: Residence status change requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResidenceStatusChangeApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   # ============================================================================
   # 8. CENTRE MODULE
   # ============================================================================
@@ -691,11 +808,10 @@ paths:
     post:
       tags:
         - Counsellor
-      summary: "[PROPOSED - PENDING APPROVAL] Decide a counsellor change request"
+      summary: Decide a counsellor change request
       description: |
-        Proposed endpoint for the current counsellor to approve or reject a counsellor change request.
+        Current assigned counsellor approves or rejects a counsellor change request.
         No other preacher can approve or reject it. A user cannot approve their own request. Rejection requires a reason.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -924,9 +1040,7 @@ paths:
       tags:
         - Sadhana
       summary: Get Sadhana activities
-      description: |
-        Returns the configured Sadhana activities, their data types, and validation rules.
-        CRITICAL TODO: Populate exact activities, data types, and validation limits from the approved Sadhana workbook.
+      description: Returns the configured Sadhana activities, their data types, and validation rules from the approved workbook.
       responses:
         '200':
           description: Sadhana activities retrieved
@@ -934,6 +1048,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SadhanaActivityListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /sadhana/me/stats:
+    get:
+      tags:
+        - Sadhana
+      summary: Get personal Sadhana streaks and monthly consistency stats
+      description: |
+        Returns backend-calculated streak and monthly consistency stats for the authenticated devotee.
+        Late entries count toward streaks and consistency; streak breaks only if a day remains empty after the following day ends (IST).
+        Backfilling a missed day before the Tuesday 00:00:00 IST lock restores the streak. Locked weeks allow no new entries or edits.
+      x-proposed: true
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: Target month in YYYY-MM format (defaults to current IST month)
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+            example: '2026-12'
+      responses:
+        '200':
+          description: Sadhana stats retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaStatsApiResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
@@ -949,9 +1094,9 @@ paths:
       summary: Get weekly group leaderboard
       description: |
         Returns weekly ranking (Monday–Sunday, IST) for a specific Sadhana group.
-        Uses competition ranking (1, 2, 2, 4): equal scores share the same rank; stable secondary display ordering by uniqueId never alters rank.
-        Updated automatically when weekly scores permanently lock on Monday 11:59 PM IST.
-        Shows Top 5 by default (may include >5 entries if a tie crosses rank 5); full rankings may be requested via full=true where permitted.
+        Metric defaults to PERCENTAGE (2 decimal places); CONSISTENCY is also supported. Raw scores are not shown.
+        Uses competition ranking (1, 2, 2, 4) on the 2-decimal rounded value; stable secondary display ordering by uniqueId never alters rank.
+        Devotees see Top 5 (including ties crossing rank 5) plus their own rank via /leaderboards/me; full=true is permitted only for authorised preachers.
       parameters:
         - name: groupId
           in: query
@@ -962,13 +1107,21 @@ paths:
         - name: weekStartDate
           in: query
           required: false
-          description: Week start date (YYYY-MM-DD); defaults to current week
+          description: Week start date (YYYY-MM-DD); defaults to last completed week
           schema:
             $ref: '#/components/schemas/Date'
+        - name: metricType
+          in: query
+          required: false
+          description: Ranking metric (PERCENTAGE or CONSISTENCY)
+          schema:
+            type: string
+            enum: [PERCENTAGE, CONSISTENCY]
+            default: PERCENTAGE
         - name: full
           in: query
           required: false
-          description: Request full ranking where permitted (default false shows top 5)
+          description: Request full ranking (authorised preachers only; default false shows top 5)
           schema:
             type: boolean
             default: false
@@ -995,15 +1148,21 @@ paths:
       summary: Get weekly combined leaderboard
       description: |
         Returns combined weekly ranking (Monday–Sunday, IST) across all four Sadhana groups (normalised).
-        Uses competition ranking (1, 2, 2, 4): equal scores share the same rank; stable secondary display ordering by uniqueId never alters rank.
-        Updated automatically when weekly scores permanently lock on Monday 11:59 PM IST.
-        Shows Top 5 by default (may include >5 entries if a tie crosses rank 5); full rankings may be requested via full=true where permitted.
+        Metric defaults to PERCENTAGE (2 decimal places); CONSISTENCY is also supported.
+        Uses competition ranking (1, 2, 2, 4) on the 2-decimal rounded value. Devotees see Top 5; full=true is permitted only for authorised preachers.
       parameters:
         - name: weekStartDate
           in: query
           required: false
           schema:
             $ref: '#/components/schemas/Date'
+        - name: metricType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PERCENTAGE, CONSISTENCY]
+            default: PERCENTAGE
         - name: full
           in: query
           required: false
@@ -1048,6 +1207,13 @@ paths:
             type: string
             pattern: '^\d{4}-\d{2}$'
             example: '2026-12'
+        - name: metricType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PERCENTAGE, CONSISTENCY]
+            default: PERCENTAGE
         - name: full
           in: query
           required: false
@@ -1086,6 +1252,13 @@ paths:
             type: string
             pattern: '^\d{4}-\d{2}$'
             example: '2026-12'
+        - name: metricType
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [PERCENTAGE, CONSISTENCY]
+            default: PERCENTAGE
         - name: full
           in: query
           required: false
@@ -1127,16 +1300,14 @@ paths:
           $ref: '#/components/responses/InternalServerError'
 
   # ============================================================================
-  # 13. SEVA MODULE
+  # 13. SEVA MODULE (v2 — Direct Booking & Devotee Replacement)
   # ============================================================================
   /seva/catalogue:
     get:
       tags:
         - Seva
       summary: Get Seva catalogue
-      description: |
-        Returns available Seva types for the user's centre.
-        TODO: Align exact Seva catalogue fields with the approved Seva workbook.
+      description: Returns active Seva types for the user's centre including daily capacity, centre-wide weekly frequency limits, group eligibility, and offering window metadata.
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -1152,60 +1323,86 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /seva/slots:
+  /seva/weeks/{weekStartDate}/status:
     get:
       tags:
         - Seva
-      summary: Get available Seva slots
+      summary: Get Seva week status and booking window timestamps
       description: |
-        Returns Seva slots (Morning, Noon, Evening, etc.) and availability for a date range.
-        TODO: Confirm exact slot structure from the Seva workbook.
+        Returns the week status (UPCOMING, REQUESTS_OPEN, ONGOING, LOCKED) and exact UTC open/lock timestamps evaluated in IST.
+        Next week opens every Saturday at 00:00:00 IST. Weeks crossing a month boundary belong to the month of their Monday weekStartDate.
+      x-proposed: true
       parameters:
-        - name: fromDate
-          in: query
-          required: false
+        - name: weekStartDate
+          in: path
+          required: true
           schema:
             $ref: '#/components/schemas/Date'
-        - name: toDate
-          in: query
-          required: false
-          schema:
-            $ref: '#/components/schemas/Date'
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Seva slots retrieved
+          description: Seva week status retrieved
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedSevaSlotApiResponse'
+                $ref: '#/components/schemas/SevaWeekStatusApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /seva/requests:
+  /seva/availability:
+    get:
+      tags:
+        - Seva
+      summary: Get Seva availability for a date
+      description: |
+        Returns all active and custom sevas for the given date with capacity, assigned devotee names, vacant count, whether the caller already holds it, and bookable flag with reason code if not bookable.
+      x-proposed: true
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            $ref: '#/components/schemas/Date'
+      responses:
+        '200':
+          description: Seva availability retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaAvailabilityListApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/bookings:
     post:
       tags:
         - Seva
-      summary: Submit a Seva request
+      summary: Book an available Seva directly
       description: |
-        Allows an eligible devotee to submit a Seva request. IMs do not perform Seva.
-        TODO: Confirm complete Seva request approval and assignment workflow.
+        First-come, first-served atomic booking for an eligible ACTIVE_RESIDENT devotee (not active IM, not On Break).
+        Creates the assignment immediately with no IM approval required; notifies the IM in-app.
+        Returns 409 Conflict with code SEVA_FULL, ALREADY_BOOKED, FREQUENCY_LIMIT_REACHED, or DATE_NOT_BOOKABLE on rule violations.
+      x-proposed: true
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SevaRequestCreate'
+              $ref: '#/components/schemas/SevaBookingCreateRequest'
       responses:
         '201':
-          description: Seva request submitted
+          description: Seva booked successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SevaRequestApiResponse'
+                $ref: '#/components/schemas/SevaAssignmentApiResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1217,106 +1414,30 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /seva/requests/me:
+  /seva/me/weekly-progress:
     get:
       tags:
         - Seva
-      summary: Get own Seva requests
-      description: Returns paginated Seva requests submitted by the authenticated devotee.
-      parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/SizeParam'
-      responses:
-        '200':
-          description: Own Seva requests retrieved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedSevaRequestApiResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
-  /seva/requests/{id}:
-    patch:
-      tags:
-        - Seva
-      summary: Edit own eligible Seva request
+      summary: Get own weekly Seva minimum progress
       description: |
-        Allows a devotee to edit their own Seva request when permitted by workflow status (e.g. PENDING).
-        Backend validates ownership and current workflow state.
-      parameters:
-        - $ref: '#/components/parameters/IdPathParam'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SevaRequestUpdate'
-      responses:
-        '200':
-          description: Seva request updated
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SevaRequestApiResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
-    delete:
-      tags:
-        - Seva
-      summary: Withdraw eligible pending Seva request
-      description: Withdraws a pending Seva request owned by the authenticated devotee.
-      parameters:
-        - $ref: '#/components/parameters/IdPathParam'
-      responses:
-        '204':
-          description: Seva request withdrawn successfully
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
-  /seva/requests/{id}/history:
-    get:
-      tags:
-        - Seva
-      summary: "[PROPOSED - PENDING APPROVAL] Get Seva request workflow history"
-      description: Proposed endpoint to view state transitions and audit history for a Seva request.
+        Returns required weekly minimum, booked count, awaiting verification count, verified count, and remaining count.
+        Reported Sevas (including AWAITING_VERIFICATION) count toward the weekly minimum; breaks covering >= 4 days of the week pause the minimum.
       x-proposed: true
       parameters:
-        - $ref: '#/components/parameters/IdPathParam'
+        - name: weekStartDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
       responses:
         '200':
-          description: Seva request history retrieved
+          description: Weekly Seva progress retrieved
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuditHistoryListApiResponse'
+                $ref: '#/components/schemas/SevaWeeklyProgressApiResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -1325,7 +1446,7 @@ paths:
       tags:
         - Seva
       summary: View complete weekly Seva roster
-      description: Devotees can view the complete weekly Seva roster for their centre.
+      description: Returns the complete weekly Seva roster per seva per date with assigned devotees, capacity, and vacancy.
       parameters:
         - name: weekStartDate
           in: query
@@ -1394,7 +1515,7 @@ paths:
       tags:
         - Seva
       summary: "[PROPOSED - PENDING APPROVAL] Get Seva assignment workflow history"
-      description: Proposed endpoint to view assignment updates, change requests, completion reports, and IM verification history.
+      description: Proposed endpoint to view assignment updates, replacement requests, completion reports, and IM verification history.
       x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
@@ -1414,12 +1535,40 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /seva/assignments/{id}/change-requests:
+  /seva/assignments/{id}/replacement-candidates:
+    get:
+      tags:
+        - Seva
+      summary: Get eligible devotees for Seva replacement
+      description: Returns all ACTIVE_RESIDENT devotees of the same centre (excluding IM, On Break, and sender).
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Replacement candidates retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevoteeSummaryListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/assignments/{id}/replacement-requests:
     post:
       tags:
         - Seva
-      summary: Request Seva assignment change
-      description: Submits a change request for an eligible Seva assignment, subject to IM review.
+      summary: Send Seva replacement request to one or more devotees
+      description: |
+        Sends replacement requests to selected recipients. First to accept takes the Seva and closes other pending requests.
+        Expires at the end of the seva's day (IST). Notifies IM at every step (FCM + in-app).
+      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -1427,16 +1576,119 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SevaAssignmentChangeRequestCreate'
+              $ref: '#/components/schemas/SevaReplacementRequestCreate'
       responses:
         '201':
-          description: Assignment change request submitted
+          description: Replacement requests sent
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SevaChangeRequestApiResponse'
+                $ref: '#/components/schemas/SevaReplacementRequestListApiResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/replacement-requests/incoming:
+    get:
+      tags:
+        - Seva
+      summary: Get incoming Seva replacement requests
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Incoming replacement requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaReplacementRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/replacement-requests/outgoing:
+    get:
+      tags:
+        - Seva
+      summary: Get outgoing Seva replacement requests
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Outgoing replacement requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaReplacementRequestApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/replacement-requests/{id}/decision:
+    post:
+      tags:
+        - Seva
+      summary: Accept or reject a Seva replacement request
+      description: Recipient accepts (APPROVE) or rejects (REJECT). First acceptance transfers the assignment and closes sibling requests; refuses conflicts (e.g. already booked or frequency limit).
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Replacement decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaReplacementRequestApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /seva/replacement-requests/{id}/cancel:
+    post:
+      tags:
+        - Seva
+      summary: Cancel an outgoing Seva replacement request
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Replacement request cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaReplacementRequestApiResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1454,11 +1706,10 @@ paths:
         - Seva
       summary: Report Seva completion
       description: |
-        Devotee reports completion of their assigned Seva.
-        IM verification is separate from completion reporting.
-        When reported during prescribed windows (Morning 05:00-10:00, Noon 11:00-15:00, Evening 17:00-21:00),
-        active residents receive a notification at reporting time.
-        TODO: Confirm timezone handling, boundary inclusivity, outside-window reporting rules, and active-resident recipient definition.
+        Devotee reports completion of their assigned Seva. IM verification is separate.
+        When reported during inclusive IST windows (Morning 05:00-10:00, Noon 11:00-15:00, Evening 17:00-21:00),
+        ACTIVE_RESIDENT users receive an immediate notification (at most once per assignment, even if resubmitted after rejection).
+        Reports outside the window are saved normally without broadcasting.
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -1762,8 +2013,187 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /preacher/devotees/{devoteeId}/sadhana:
+    get:
+      tags:
+        - Preacher
+      summary: View a devotee's Sadhana history (read-only)
+      description: |
+        Returns week-by-week Sadhana history (weekly totals and daily entries) for an assigned counselee or active resident of the preacher's own centre.
+        Strictly read-only (SRS 3.2).
+      x-proposed: true
+      parameters:
+        - name: devoteeId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: fromDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: toDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Devotee Sadhana history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSadhanaWeekApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/devotees/{devoteeId}/seva:
+    get:
+      tags:
+        - Preacher
+      summary: View a devotee's Seva history (read-only)
+      description: Returns Seva assignments with combined status for an assigned counselee or active resident of the preacher's own centre. Strictly read-only.
+      x-proposed: true
+      parameters:
+        - name: devoteeId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: fromDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: toDate
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Devotee Seva history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedSevaAssignmentApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/counselees/{id}/promote:
+    post:
+      tags:
+        - Preacher
+      summary: Promote an assigned counselee to another Sadhana group
+      description: Direct counsellor action to promote a devotee between Nakula, Arjuna, Bhima, and Yudhishtir. Preserves historical scores under previous group rules.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GroupPromotionRequest'
+      responses:
+        '200':
+          description: Devotee group promoted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/residence-status-requests/pending:
+    get:
+      tags:
+        - Preacher
+      summary: View pending residence status change requests for assigned counselees
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Pending residence status requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedResidenceStatusChangeApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/residence-status-requests/{id}/decision:
+    post:
+      tags:
+        - Preacher
+      summary: Decide a residence status change request
+      description: Only the devotee's current assigned counsellor can approve or reject. Rejection requires a reason.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Residence status decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResidenceStatusChangeApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   # ============================================================================
-  # 15. IM (IN-CHARGE / MANAGER) MODULE
+  # 15. IM (IN-CHARGE / MANAGER) MODULE (v2)
   # ============================================================================
   /im/dashboard:
     get:
@@ -1771,7 +2201,7 @@ paths:
         - IM
       summary: Get IM dashboard
       description: |
-        Returns Seva management summary for the active IM's authorised centre.
+        Returns Seva management summary (bookings, pending replacements, pending completions, active shortages) for the active IM's authorised centre.
         Only an active, authorised IM (who is a devotee account, never a preacher) may access IM endpoints.
       responses:
         '200':
@@ -1787,28 +2217,28 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /im/seva/requests:
+  /im/seva/day:
     get:
       tags:
         - IM
-      summary: View Seva requests in authorised centre
-      description: Returns paginated Seva requests for the IM's authorised centre.
+      summary: View IM Seva day table
+      description: Returns each Seva for the specified date with its assigned devotees or Vacant status. Supports current week and previous weeks (view-only).
+      x-proposed: true
       parameters:
-        - name: status
+        - name: date
           in: query
-          required: false
+          required: true
           schema:
-            type: string
-            enum: [PENDING, ASSIGNED, REJECTED, WITHDRAWN]
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/SizeParam'
+            $ref: '#/components/schemas/Date'
       responses:
         '200':
-          description: Seva requests retrieved
+          description: IM day table retrieved
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedSevaRequestApiResponse'
+                $ref: '#/components/schemas/ImSevaDayApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1820,10 +2250,10 @@ paths:
     post:
       tags:
         - IM
-      summary: Create Seva assignment
+      summary: Assign a devotee to a Seva
       description: |
-        Creates a Seva assignment within the IM's authorised centre.
-        IM accounts cannot be assigned to perform Seva.
+        Assigns any eligible devotee to any Seva and date within the IM's authorised centre, with optional frequency-limit override (audited).
+        Allowed only until the end of the seva's day (next 00:00:00 IST exclusive). IM accounts cannot be assigned Seva.
       requestBody:
         required: true
         content:
@@ -1852,8 +2282,9 @@ paths:
     patch:
       tags:
         - IM
-      summary: Update Seva assignment
-      description: Updates an existing Seva assignment within the IM's authorised centre.
+      summary: Update or release a Seva assignment
+      description: |
+        Changes or releases (status=RELEASED) an assignment until the end of the seva's day (IST). Closes any open replacement requests for that assignment.
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -1882,22 +2313,38 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /im/seva/slots:
+  /im/devotees:
     get:
       tags:
         - IM
-      summary: View Seva slots for authorised centre
-      description: Returns paginated Seva slots managed by the IM.
+      summary: Lookup devotees for Seva assignment
+      description: Lists active residents of the centre with weekly Seva progress, group, and On Break status; supports filtering by needsSeva.
+      x-proposed: true
       parameters:
+        - name: date
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Date'
+        - name: sevaId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: needsSeva
+          in: query
+          required: false
+          schema:
+            type: boolean
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Seva slots retrieved
+          description: Devotee lookup retrieved
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PaginatedSevaSlotApiResponse'
+                $ref: '#/components/schemas/PaginatedImDevoteeLookupApiResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1905,12 +2352,65 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /im/seva/slots/{id}:
+  /im/devotees/{id}/break/end:
+    post:
+      tags:
+        - IM
+      summary: End a devotee's On Break status
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Devotee break ended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/custom:
+    post:
+      tags:
+        - IM
+      summary: Create a custom Seva for a week
+      description: Creates a temporary custom Seva (name, dates[], capacity) for all four groups with no offering window or frequency limit.
+      x-proposed: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomSevaCreateRequest'
+      responses:
+        '201':
+          description: Custom Seva created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaCatalogueApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/custom/{id}:
     patch:
       tags:
         - IM
-      summary: Update Seva slot
-      description: Updates capacity or active status of a Seva slot in the IM's authorised centre.
+      summary: Edit or close a custom Seva
+      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -1918,14 +2418,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/SevaSlotUpdateRequest'
+              $ref: '#/components/schemas/CustomSevaUpdateRequest'
       responses:
         '200':
-          description: Seva slot updated
+          description: Custom Seva updated
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SevaSlotApiResponse'
+                $ref: '#/components/schemas/SevaCatalogueApiResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1996,71 +2496,12 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /im/seva/change-requests:
-    get:
-      tags:
-        - IM
-      summary: View Seva assignment change requests
-      description: Returns paginated Seva assignment change requests for the IM's authorised centre.
-      parameters:
-        - $ref: '#/components/parameters/PageParam'
-        - $ref: '#/components/parameters/SizeParam'
-      responses:
-        '200':
-          description: Change requests retrieved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PaginatedSevaChangeRequestApiResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
-  /im/seva/change-requests/{id}/decision:
-    post:
-      tags:
-        - IM
-      summary: Approve or reject a Seva assignment change request
-      description: |
-        IM approves or rejects an eligible Seva assignment change request.
-        Rejection requires a non-empty reason.
-      parameters:
-        - $ref: '#/components/parameters/IdPathParam'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DecisionRequest'
-      responses:
-        '200':
-          description: Change request decision recorded
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SevaChangeRequestApiResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
   /im/seva/shortages:
     get:
       tags:
         - IM
       summary: View Seva shortages
-      description: Returns Seva slots with unfilled capacity in the IM's authorised centre.
+      description: Returns Sevas with unfilled daily capacity in the IM's authorised centre.
       parameters:
         - name: fromDate
           in: query
@@ -3559,122 +4000,173 @@ components:
           $ref: '#/components/schemas/LeaderboardEntry'
 
     # --------------------------------------------------------------------------
-    # Seva Schemas
+    # Seva v2 Schemas (Direct Booking & Replacement)
     # --------------------------------------------------------------------------
     SevaCatalogueItem:
       type: object
       required:
         - id
         - name
+        - capacityPerDay
+        - isCustom
         - active
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
         name:
           type: string
-          example: Prasad Distribution
+          example: Prasadam Hall Area
         description:
           type: string
           nullable: true
+        capacityPerDay:
+          type: integer
+          minimum: 1
+          example: 2
+        frequencyLimit:
+          type: object
+          nullable: true
+          properties:
+            scope:
+              type: string
+              enum: [CENTRE]
+              example: CENTRE
+            maxDaysPerWeek:
+              type: integer
+              example: 2
+        offeringWindow:
+          type: object
+          nullable: true
+          properties:
+            type:
+              type: string
+              enum: [MORNING_OFFERING, NOON_OFFERING, EVENING_OFFERING]
+            startTimeIst:
+              type: string
+              example: '05:00'
+            endTimeIst:
+              type: string
+              example: '10:00'
+        groupEligibility:
+          type: array
+          items:
+            type: string
+            enum: [NAKULA, ARJUNA, BHIMA, YUDHISHTIR]
+        isCustom:
+          type: boolean
+          example: false
+        activeDates:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/Date'
         active:
           type: boolean
           example: true
 
-    SevaSlot:
+    SevaWeekStatusData:
       type: object
       required:
-        - id
-        - name
-        - startTime
-        - endTime
+        - weekStartDate
+        - weekEndDate
+        - status
+        - opensAtUtc
+        - locksAtUtc
       properties:
-        id:
-          $ref: '#/components/schemas/Uuid'
-        name:
-          type: string
-          example: Morning
-        startTime:
-          type: string
-          example: '05:00'
-        endTime:
-          type: string
-          example: '10:00'
-        capacity:
-          type: integer
-          nullable: true
-        assignedCount:
-          type: integer
-          nullable: true
-        active:
-          type: boolean
-          example: true
-
-    SevaRequestCreate:
-      type: object
-      required:
-        - sevaId
-        - slotId
-        - requestedDate
-      properties:
-        sevaId:
-          $ref: '#/components/schemas/Uuid'
-        slotId:
-          $ref: '#/components/schemas/Uuid'
-        requestedDate:
+        weekStartDate:
           $ref: '#/components/schemas/Date'
-        remarks:
-          type: string
-          maxLength: 500
-
-    SevaRequestUpdate:
-      type: object
-      properties:
-        sevaId:
-          $ref: '#/components/schemas/Uuid'
-        slotId:
-          $ref: '#/components/schemas/Uuid'
-        requestedDate:
+        weekEndDate:
           $ref: '#/components/schemas/Date'
-        remarks:
+        status:
           type: string
-          maxLength: 500
+          enum: [UPCOMING, REQUESTS_OPEN, ONGOING, LOCKED]
+        opensAtUtc:
+          $ref: '#/components/schemas/DateTime'
+        locksAtUtc:
+          $ref: '#/components/schemas/DateTime'
 
-    SevaRequestData:
+    SevaAvailabilityItem:
       type: object
       required:
-        - id
-        - devoteeId
         - sevaId
         - sevaName
-        - slotId
-        - requestedDate
-        - status
-        - createdAt
+        - date
+        - capacity
+        - assignedDevoteeNames
+        - vacantCount
+        - heldByMe
+        - bookable
       properties:
-        id:
-          $ref: '#/components/schemas/Uuid'
-        devoteeId:
-          $ref: '#/components/schemas/Uuid'
-        devoteeName:
-          type: string
         sevaId:
           $ref: '#/components/schemas/Uuid'
         sevaName:
           type: string
-        slotId:
-          $ref: '#/components/schemas/Uuid'
-        slotName:
-          type: string
-        requestedDate:
+          example: Prasadam Hall Area
+        date:
           $ref: '#/components/schemas/Date'
-        status:
-          type: string
-          enum: [PENDING, ASSIGNED, ALTERNATIVE_SEVA_ASSIGNED, REJECTED, WITHDRAWN]
-        remarks:
+        capacity:
+          type: integer
+          example: 2
+        assignedDevoteeNames:
+          type: array
+          items:
+            type: string
+        vacantCount:
+          type: integer
+          example: 1
+        heldByMe:
+          type: boolean
+          example: false
+        bookable:
+          type: boolean
+          example: true
+        notBookableReasonCode:
           type: string
           nullable: true
-        createdAt:
-          $ref: '#/components/schemas/DateTime'
+          enum: [FULL, FREQUENCY_LIMIT_REACHED, ALREADY_BOOKED_BY_YOU, DATE_PASSED, WEEK_NOT_OPEN, ON_BREAK]
+
+    SevaBookingCreateRequest:
+      type: object
+      required:
+        - sevaId
+        - date
+      properties:
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        date:
+          $ref: '#/components/schemas/Date'
+
+    SevaWeeklyProgressData:
+      type: object
+      required:
+        - weekStartDate
+        - requiredCount
+        - bookedCount
+        - awaitingVerificationCount
+        - verifiedCount
+        - remainingCount
+        - minimumPaused
+      properties:
+        weekStartDate:
+          $ref: '#/components/schemas/Date'
+        requiredCount:
+          type: integer
+          example: 4
+        bookedCount:
+          type: integer
+          example: 3
+        awaitingVerificationCount:
+          type: integer
+          example: 1
+        verifiedCount:
+          type: integer
+          example: 2
+        remainingCount:
+          type: integer
+          example: 1
+        minimumPaused:
+          type: boolean
+          example: false
 
     SevaAssignmentData:
       type: object
@@ -3685,7 +4177,6 @@ components:
         - sevaId
         - sevaName
         - assignmentDate
-        - slot
         - status
       properties:
         id:
@@ -3699,123 +4190,210 @@ components:
           $ref: '#/components/schemas/Uuid'
         sevaName:
           type: string
-          example: Seva Name
+          example: Prasadam Hall Area
         assignmentDate:
           $ref: '#/components/schemas/Date'
-        slot:
-          $ref: '#/components/schemas/SevaSlot'
         status:
           type: string
-          description: "TODO: Confirm final status enumeration across Seva APIs"
-          enum: [ASSIGNED, COMPLETED_REPORTED, VERIFIED, REJECTED, CANCELLED]
+          enum:
+            - ASSIGNED
+            - NOT_REPORTED
+            - AWAITING_VERIFICATION
+            - VERIFIED
+            - REJECTED
+            - LATE_AWAITING_VERIFICATION
+            - LATE_VERIFIED
+            - LATE_REJECTED
+            - RELEASED
           example: ASSIGNED
+
+    WeeklySevaRosterCell:
+      type: object
+      required:
+        - sevaId
+        - sevaName
+        - date
+        - capacity
+        - vacantCount
+        - assignments
+      properties:
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        sevaName:
+          type: string
+        date:
+          $ref: '#/components/schemas/Date'
+        capacity:
+          type: integer
+        vacantCount:
+          type: integer
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaAssignmentData'
 
     WeeklySevaRosterData:
       type: object
       required:
         - weekStartDate
         - weekEndDate
-        - assignments
+        - cells
       properties:
         weekStartDate:
           $ref: '#/components/schemas/Date'
         weekEndDate:
           $ref: '#/components/schemas/Date'
-        assignments:
+        cells:
           type: array
           items:
-            $ref: '#/components/schemas/SevaAssignmentData'
+            $ref: '#/components/schemas/WeeklySevaRosterCell'
 
-    SevaAssignmentCreateRequest:
+    SevaReplacementRequestCreate:
       type: object
       required:
-        - devoteeId
-        - sevaId
-        - slotId
-        - assignmentDate
+        - recipientIds
       properties:
-        devoteeId:
-          $ref: '#/components/schemas/Uuid'
-        sevaId:
-          $ref: '#/components/schemas/Uuid'
-        slotId:
-          $ref: '#/components/schemas/Uuid'
-        assignmentDate:
-          $ref: '#/components/schemas/Date'
-        requestId:
-          $ref: '#/components/schemas/Uuid'
-          nullable: true
+        recipientIds:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Uuid'
 
-    SevaAssignmentUpdateRequest:
-      type: object
-      properties:
-        devoteeId:
-          $ref: '#/components/schemas/Uuid'
-        slotId:
-          $ref: '#/components/schemas/Uuid'
-        assignmentDate:
-          $ref: '#/components/schemas/Date'
-        status:
-          type: string
-          enum: [ASSIGNED, CANCELLED]
-
-    SevaSlotUpdateRequest:
-      type: object
-      properties:
-        capacity:
-          type: integer
-          minimum: 0
-        active:
-          type: boolean
-
-    SevaAssignmentChangeRequestCreate:
-      type: object
-      required:
-        - reason
-      properties:
-        requestedSlotId:
-          $ref: '#/components/schemas/Uuid'
-          nullable: true
-        requestedDate:
-          $ref: '#/components/schemas/Date'
-          nullable: true
-        reason:
-          type: string
-          minLength: 3
-          maxLength: 500
-
-    SevaChangeRequestData:
+    SevaReplacementRequestData:
       type: object
       required:
         - id
         - assignmentId
-        - devoteeId
+        - sevaName
+        - assignmentDate
+        - senderId
+        - senderName
+        - recipientId
+        - recipientName
         - status
-        - reason
         - createdAt
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
         assignmentId:
           $ref: '#/components/schemas/Uuid'
-        devoteeId:
-          $ref: '#/components/schemas/Uuid'
-        requestedSlotId:
-          $ref: '#/components/schemas/Uuid'
-          nullable: true
-        requestedDate:
+        sevaName:
+          type: string
+        assignmentDate:
           $ref: '#/components/schemas/Date'
-          nullable: true
+        senderId:
+          $ref: '#/components/schemas/Uuid'
+        senderName:
+          type: string
+        recipientId:
+          $ref: '#/components/schemas/Uuid'
+        recipientName:
+          type: string
         status:
           type: string
-          enum: [PENDING, APPROVED, REJECTED]
-        reason:
-          type: string
-        decisionReason:
-          type: string
-          nullable: true
+          enum: [PENDING, ACCEPTED, REJECTED, CANCELLED, EXPIRED, CLOSED]
         createdAt:
           $ref: '#/components/schemas/DateTime'
+
+    SevaAssignmentCreateRequest:
+      type: object
+      required:
+        - devoteeId
+        - sevaId
+        - assignmentDate
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
+        assignmentDate:
+          $ref: '#/components/schemas/Date'
+        overrideFrequencyLimit:
+          type: boolean
+          default: false
+        overrideReason:
+          type: string
+          nullable: true
+          maxLength: 500
+
+    SevaAssignmentUpdateRequest:
+      type: object
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        assignmentDate:
+          $ref: '#/components/schemas/Date'
+        status:
+          type: string
+          enum: [ASSIGNED, RELEASED]
+
+    CustomSevaCreateRequest:
+      type: object
+      required:
+        - name
+        - dates
+        - capacity
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        dates:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Date'
+        capacity:
+          type: integer
+          minimum: 1
+
+    CustomSevaUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        dates:
+          type: array
+          items:
+            $ref: '#/components/schemas/Date'
+        capacity:
+          type: integer
+          minimum: 1
+        active:
+          type: boolean
+
+    ImDevoteeLookupItem:
+      type: object
+      required:
+        - id
+        - uniqueId
+        - fullName
+        - groupName
+        - onBreak
+        - weeklyRequired
+        - weeklyBooked
+        - weeklyVerified
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        uniqueId:
+          type: string
+          example: GGD-00001
+        fullName:
+          type: string
+        groupName:
+          type: string
+          example: Arjuna
+        onBreak:
+          type: boolean
+        weeklyRequired:
+          type: integer
+        weeklyBooked:
+          type: integer
+        weeklyVerified:
+          type: integer
 
     SevaCompletionReportRequest:
       type: object
@@ -3865,7 +4443,6 @@ components:
       required:
         - sevaId
         - sevaName
-        - slot
         - date
         - requiredCount
         - assignedCount
@@ -3875,8 +4452,6 @@ components:
           $ref: '#/components/schemas/Uuid'
         sevaName:
           type: string
-        slot:
-          $ref: '#/components/schemas/SevaSlot'
         date:
           $ref: '#/components/schemas/Date'
         requiredCount:
@@ -3885,6 +4460,117 @@ components:
           type: integer
         shortageCount:
           type: integer
+
+    SadhanaStatsData:
+      type: object
+      required:
+        - currentStreakDays
+        - bestStreakDays
+        - totalDaysFilled
+        - daysFilledInMonth
+        - eligibleDaysInMonth
+        - monthlyConsistencyPercent
+        - asOfIstDate
+      properties:
+        currentStreakDays:
+          type: integer
+          example: 12
+        bestStreakDays:
+          type: integer
+          example: 21
+        totalDaysFilled:
+          type: integer
+          example: 90
+        daysFilledInMonth:
+          type: integer
+          example: 18
+        eligibleDaysInMonth:
+          type: integer
+          example: 22
+        monthlyConsistencyPercent:
+          type: number
+          format: double
+          example: 81.82
+        previousMonthDaysFilled:
+          type: integer
+          nullable: true
+          example: 28
+        asOfIstDate:
+          $ref: '#/components/schemas/Date'
+
+    ProfilePhotoUploadData:
+      type: object
+      required:
+        - profilePhotoUrl
+      properties:
+        profilePhotoUrl:
+          type: string
+
+    OnBreakToggleRequest:
+      type: object
+      required:
+        - onBreak
+      properties:
+        onBreak:
+          type: boolean
+
+    ResidenceStatusChangeCreateRequest:
+      type: object
+      required:
+        - requestedStatus
+      properties:
+        requestedStatus:
+          type: string
+          enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
+        reason:
+          type: string
+          maxLength: 500
+
+    ResidenceStatusChangeData:
+      type: object
+      required:
+        - id
+        - userId
+        - previousStatus
+        - requestedStatus
+        - status
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        userId:
+          $ref: '#/components/schemas/Uuid'
+        previousStatus:
+          type: string
+          enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
+        requestedStatus:
+          type: string
+          enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
+        status:
+          type: string
+          enum: [PENDING, APPROVED, REJECTED]
+        reason:
+          type: string
+          nullable: true
+        decisionReason:
+          type: string
+          nullable: true
+        reviewedAt:
+          $ref: '#/components/schemas/DateTime'
+          nullable: true
+        createdAt:
+          $ref: '#/components/schemas/DateTime'
+
+    GroupPromotionRequest:
+      type: object
+      required:
+        - targetGroupId
+      properties:
+        targetGroupId:
+          $ref: '#/components/schemas/Uuid'
+        reason:
+          type: string
+          maxLength: 500
 
     # --------------------------------------------------------------------------
     # Preacher, IM, Notification & Centre Transfer Schemas
@@ -3919,6 +4605,7 @@ components:
           $ref: '#/components/schemas/Uuid'
         requestType:
           type: string
+          enum: [COUNSELLOR_CHANGE, RESIDENCE_STATUS_CHANGE, CENTRE_TRANSFER]
           example: COUNSELLOR_CHANGE
         requesterId:
           $ref: '#/components/schemas/Uuid'
@@ -4520,40 +5207,7 @@ components:
         meta:
           $ref: '#/components/schemas/PaginationMeta'
 
-    PaginatedSevaSlotApiResponse:
-      type: object
-      required: [success, message, data, meta]
-      properties:
-        success:
-          type: boolean
-          example: true
-        message:
-          type: string
-          example: Records retrieved successfully
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/SevaSlot'
-        meta:
-          $ref: '#/components/schemas/PaginationMeta'
-
-    SevaSlotApiResponse:
-      type: object
-      required: [success, message, data, meta]
-      properties:
-        success:
-          type: boolean
-          example: true
-        message:
-          type: string
-          example: Seva slot updated
-        data:
-          $ref: '#/components/schemas/SevaSlot'
-        meta:
-          nullable: true
-          example: null
-
-    SevaRequestApiResponse:
+    SevaCatalogueApiResponse:
       type: object
       required: [success, message, data, meta]
       properties:
@@ -4564,12 +5218,12 @@ components:
           type: string
           example: Operation completed successfully
         data:
-          $ref: '#/components/schemas/SevaRequestData'
+          $ref: '#/components/schemas/SevaCatalogueItem'
         meta:
           nullable: true
           example: null
 
-    PaginatedSevaRequestApiResponse:
+    SevaWeekStatusApiResponse:
       type: object
       required: [success, message, data, meta]
       properties:
@@ -4578,13 +5232,46 @@ components:
           example: true
         message:
           type: string
-          example: Records retrieved successfully
+          example: Seva week status retrieved
+        data:
+          $ref: '#/components/schemas/SevaWeekStatusData'
+        meta:
+          nullable: true
+          example: null
+
+    SevaAvailabilityListApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Seva availability retrieved
         data:
           type: array
           items:
-            $ref: '#/components/schemas/SevaRequestData'
+            $ref: '#/components/schemas/SevaAvailabilityItem'
         meta:
-          $ref: '#/components/schemas/PaginationMeta'
+          nullable: true
+          example: null
+
+    SevaWeeklyProgressApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Weekly Seva progress retrieved
+        data:
+          $ref: '#/components/schemas/SevaWeeklyProgressData'
+        meta:
+          nullable: true
+          example: null
 
     WeeklySevaRosterApiResponse:
       type: object
@@ -4598,6 +5285,24 @@ components:
           example: Weekly roster retrieved
         data:
           $ref: '#/components/schemas/WeeklySevaRosterData'
+        meta:
+          nullable: true
+          example: null
+
+    ImSevaDayApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: IM day table retrieved
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaAvailabilityItem'
         meta:
           nullable: true
           example: null
@@ -4635,23 +5340,7 @@ components:
         meta:
           $ref: '#/components/schemas/PaginationMeta'
 
-    SevaChangeRequestApiResponse:
-      type: object
-      required: [success, message, data, meta]
-      properties:
-        success:
-          type: boolean
-          example: true
-        message:
-          type: string
-          example: Operation completed successfully
-        data:
-          $ref: '#/components/schemas/SevaChangeRequestData'
-        meta:
-          nullable: true
-          example: null
-
-    PaginatedSevaChangeRequestApiResponse:
+    DevoteeSummaryListApiResponse:
       type: object
       required: [success, message, data, meta]
       properties:
@@ -4664,7 +5353,158 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/SevaChangeRequestData'
+            $ref: '#/components/schemas/DevoteeSummary'
+        meta:
+          nullable: true
+          example: null
+
+    SevaReplacementRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/SevaReplacementRequestData'
+        meta:
+          nullable: true
+          example: null
+
+    SevaReplacementRequestListApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Replacement requests sent
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaReplacementRequestData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedSevaReplacementRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SevaReplacementRequestData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    PaginatedImDevoteeLookupApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ImDevoteeLookupItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    SadhanaStatsApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Sadhana stats retrieved
+        data:
+          $ref: '#/components/schemas/SadhanaStatsData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedSadhanaWeekApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/SadhanaWeekData'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    ProfilePhotoUploadApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Profile photo uploaded successfully
+        data:
+          $ref: '#/components/schemas/ProfilePhotoUploadData'
+        meta:
+          nullable: true
+          example: null
+
+    ResidenceStatusChangeApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Operation completed successfully
+        data:
+          $ref: '#/components/schemas/ResidenceStatusChangeData'
+        meta:
+          nullable: true
+          example: null
+
+    PaginatedResidenceStatusChangeApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Records retrieved successfully
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResidenceStatusChangeData'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
 

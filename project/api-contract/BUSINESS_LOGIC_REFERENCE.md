@@ -116,10 +116,9 @@
 
 ---
 
-## 9. Still Unresolved (Do Not Invent)
-1. Full Seva workbook seed data (complete catalogue, categories, slot day/time schedules, capacities, request/roster deadlines).
-2. Preacher Onboarding **Option A** extra fields/stages (if any beyond SRS 5.3).
-3. `verificationToken` expiry, single vs. multi-session JWTs, pre-login auth for `/registrations/me/status` & `/resubmit`, public vs. protected `/centres` & `/groups`.
-4. Inclusive/exclusive boundaries & duplicate-prevention on offering notification windows.
-5. Devotee vs. preacher-only access to **View Full Rankings** (SRS 10.5 vs. Leaderboard Doc 7.1) & monthly average decimal precision.
-6. Minor workbook CSV details (`Skill Learning` boolean vs. hours; `Study Target` configurability; Bhima vs. Yudhishtir Body slabs).
+## 9. Confirmed Additions (v0.3.0 — 22 Dec 2026)
+- **Seva v2:** Direct booking (`POST /seva/bookings`), devotee-to-devotee replacement, custom Sevas, `On Break` toggle (blocked while holding unreplaced future Sevas; >= 4 break days pauses weekly minimum), single merged assignment/completion status (including `RELEASED`), reported Sevas count toward minimum, Saturday `00:00:00` IST week opening, and Seva weeks keyed by Monday even across month boundaries.
+- **Sadhana Streaks & Lock:** Tuesday `00:00:00` IST exclusive lock (locked weeks reject both new entries and edits); late entries & pre-lock backfills count toward streaks; `GET /sadhana/me/stats`.
+- **Leaderboards:** `PERCENTAGE` (default) & `CONSISTENCY` (`metricType`), 2-decimal rounding, rank on rounded value, devotees Top 5 + own rank, preachers full scope.
+- **Auth & Photos:** `Retry-After` on `429`, `15`-min single-use `verificationToken`, multi-device sessions, limited token for pending/rejected users (status/resubmit/logout), and backend multipart photo upload (`POST /users/me/profile-photo`, max 5 MB JPEG/PNG/WebP).
+- **Still Needed for Seed Data Only:** Full Seva workbook catalogue/capacities & any extra Preacher Option A fields if applicable.
