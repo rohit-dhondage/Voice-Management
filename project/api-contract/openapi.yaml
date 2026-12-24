@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: VOICE Sadhana Tracker & Seva Management API
-  version: 0.3.0
+  version: 0.4.0
   description: |
-    OpenAPI 3.0.3 contract for the VOICE Sadhana Tracker & Seva Management system (v0.3.0).
-    Incorporates Seva v2 (direct booking & devotee-to-devotee replacement) and all 24 confirmed business decisions.
+    OpenAPI 3.0.3 contract for the VOICE Sadhana Tracker & Seva Management system (v0.4.0).
+    Incorporates Seva v2, the 22 Dec 2026 Sadhana Scoring Specification, and all confirmed business decisions.
 
     Conventions:
     - Base path: /api/v1
@@ -60,8 +60,25 @@ tags:
 
 paths:
   # ============================================================================
-  # 5. AUTHENTICATION MODULE
+  # 5. AUTHENTICATION & APP CONFIG MODULE
   # ============================================================================
+  /app/config:
+    get:
+      tags:
+        - Auth
+      summary: Get app configuration and server time
+      description: Public endpoint returning current server UTC time, minimum supported app version, and maintenance mode flag.
+      security: []
+      responses:
+        '200':
+          description: App configuration retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppConfigApiResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /auth/otp/request:
     post:
       tags:
@@ -101,12 +118,8 @@ paths:
         - Auth
       summary: Verify an OTP
       description: |
-        Verifies an OTP for login, registration, or mobile verification and returns a short-lived verification token.
-        Public endpoint.
-        Confirmed rules:
-        - OTP is valid for 5 minutes.
-        - Unlimited verification attempts allowed; no lockout policy.
-        TODO: Finalise verification-token expiry/lifecycle.
+        Verifies an OTP for login, registration, or mobile verification and returns a single-use verification token valid for 15 minutes.
+        Public endpoint. Unlimited verification attempts allowed; no lockout policy.
       security: []
       requestBody:
         required: true
@@ -170,9 +183,8 @@ paths:
         - Auth
       summary: Refresh access token
       description: |
-        Exchanges a valid refresh token for a new access token.
-        Public endpoint (authenticates via refresh token in body).
-        Confirmed: Refresh tokens do not have a time-based expiry; they remain valid until explicitly invalidated via /auth/logout.
+        Exchanges a valid refresh token for a new access token and rotated refresh token (old refresh token is invalidated).
+        Refresh tokens are revoked on logout or account suspension. Public endpoint (authenticates via refresh token in body).
       security: []
       requestBody:
         required: true
@@ -516,8 +528,17 @@ paths:
       summary: Upload profile photo
       description: |
         Uploads a profile photo (JPEG, PNG, or WebP, max 5 MB) and returns the stored URL.
-        During registration, upload may use the single-use verificationToken.
-      x-proposed: true
+        Authenticated users use Bearer JWT; during registration, callers pass the single-use verificationToken via X-Verification-Token header.
+      security:
+        - bearerAuth: []
+        - {}
+      parameters:
+        - name: X-Verification-Token
+          in: header
+          required: false
+          description: Single-use OTP verification token when uploading during registration
+          schema:
+            type: string
       requestBody:
         required: true
         content:
@@ -626,6 +647,55 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /residence-status-requests/{id}:
+    delete:
+      tags:
+        - Users
+      summary: Withdraw own pending residence status change request
+      description: Allows the requesting devotee to withdraw a pending residence status change request.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '204':
+          description: Request withdrawn successfully
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /users/me/notification-settings:
+    put:
+      tags:
+        - Users
+      summary: Update notification settings
+      description: Updates user notification preferences (currently daily 9 PM IST Sadhana reminder toggle, default enabled).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NotificationSettingsRequest'
+      responses:
+        '200':
+          description: Notification settings updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationSettingsApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   # ============================================================================
   # 8. CENTRE MODULE
   # ============================================================================
@@ -634,9 +704,7 @@ paths:
       tags:
         - Centres
       summary: List centres
-      description: |
-        Returns a paginated list of active centres.
-        TODO: Confirm whether this endpoint is public (for registration) or requires authentication in production.
+      description: Returns a paginated list of active centres. Public endpoint for registration form population.
       security: []
       parameters:
         - $ref: '#/components/parameters/PageParam'
@@ -681,9 +749,7 @@ paths:
       tags:
         - Groups
       summary: List Sadhana groups
-      description: |
-        Returns the four Sadhana groups.
-        TODO: Confirm whether this endpoint is public (for registration) or requires authentication in production.
+      description: Returns the four Sadhana groups (Nakula, Arjuna, Bhima, Yudhishtir). Public endpoint for registration form population.
       security: []
       responses:
         '200':
@@ -804,6 +870,29 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /counsellor-change-requests/{id}:
+    delete:
+      tags:
+        - Counsellor
+      summary: Withdraw own pending counsellor change request
+      description: Allows the requesting devotee to withdraw a pending counsellor change request.
+      x-proposed: true
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '204':
+          description: Request withdrawn successfully
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   /counsellor-change-requests/{id}/decision:
     post:
       tags:
@@ -895,9 +984,8 @@ paths:
       summary: Submit a Sadhana entry
       description: |
         Submits daily Sadhana activity values for the authenticated devotee.
-        Backend validates dates and activity values and calculates the authoritative Sadhana score.
-        Clients must never submit scores. Historical Sadhana entries cannot be deleted (no DELETE endpoint).
-        CRITICAL TODO: Align activity schemas, data types, validation limits, and scoring formulas with the approved Sadhana workbook.
+        Every activity for the user's group must be answered (partial entries are not allowed; use explicit notDoneValue when not performed).
+        Backend validates values and calculates the authoritative score. Locked weeks (Tuesday 00:00:00 IST exclusive) allow no new entries and no edits.
       requestBody:
         required: true
         content:
@@ -1039,8 +1127,16 @@ paths:
     get:
       tags:
         - Sadhana
-      summary: Get Sadhana activities
-      description: Returns the configured Sadhana activities, their data types, and validation rules from the approved workbook.
+      summary: Get Sadhana activities and group scoring rules
+      description: |
+        Returns configured Sadhana activities for the user's group (or specified groupId), including slabs, weekly targets,
+        weekly maximums, not-done values, and configVersion. Note: Yudhishtir has no Study Hours item; college-class penalties are removed.
+      parameters:
+        - name: groupId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
       responses:
         '200':
           description: Sadhana activities retrieved
@@ -1786,11 +1882,21 @@ paths:
     get:
       tags:
         - Preacher
-      summary: List assigned counselees
+      summary: List assigned counselees (ranked)
       description: |
-        Returns paginated assigned counselees for the authenticated preacher, including counselees outside the preacher's own centre.
+        Returns paginated assigned counselees (including outside own centre), ranked by Sadhana score with optional group filter and name search.
         View-only access to personal Sadhana and Seva records.
       parameters:
+        - name: groupId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
@@ -1811,11 +1917,21 @@ paths:
     get:
       tags:
         - Preacher
-      summary: List active residents in own centre
+      summary: List active residents in own centre (ranked)
       description: |
-        Returns all active residents of the preacher's own centre regardless of counsellor assignment.
+        Returns all active residents of the preacher's own centre regardless of counsellor assignment, ranked with optional group filter and name search.
         Grants view-only visibility of their Sadhana and Seva records; does not grant edit permission.
       parameters:
+        - name: groupId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
       responses:
@@ -1829,6 +1945,134 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/devotees:
+    get:
+      tags:
+        - Preacher
+      summary: List deduplicated monitored devotees
+      description: Returns all devotees in the preacher's monitoring scope (counselees and/or own-centre active residents) deduplicated with relationship flag.
+      parameters:
+        - name: groupId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: relationship
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [COUNSELEE, RESIDENT, BOTH]
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Monitored devotees retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMonitoredDevoteeApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/devotees/{id}/suspend:
+    post:
+      tags:
+        - Preacher
+      summary: Suspend a devotee account in authorised centre
+      description: Authorised preacher suspends a devotee account (preachers cannot be suspended here) with a mandatory reason.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SuspendDevoteeRequest'
+      responses:
+        '200':
+          description: Devotee account suspended
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/devotees/{id}/reactivate:
+    post:
+      tags:
+        - Preacher
+      summary: Reactivate a suspended devotee account in authorised centre
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Devotee account reactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/devotees/{id}/residence-status:
+    put:
+      tags:
+        - Preacher
+      summary: Directly set a devotee's residence status in authorised centre
+      description: Authorised preacher sets residence status directly. Becoming NON_RESIDENT releases future booked Sevas.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DirectResidenceStatusRequest'
+      responses:
+        '200':
+          description: Residence status updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfileApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -2526,6 +2770,62 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/seva/catalogue/{id}:
+    patch:
+      tags:
+        - IM
+      summary: Update daily capacity of a Seva for future dates
+      description: Updates Seva capacity for future dates only; cannot be set below the number already assigned on any future date.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImSevaCapacityUpdateRequest'
+      responses:
+        '200':
+          description: Seva capacity updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SevaCatalogueApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /im/appointments/resign:
+    post:
+      tags:
+        - IM
+      summary: Resign as active IM
+      description: Allows the currently active IM to resign, ending their active IM appointment immediately.
+      responses:
+        '200':
+          description: IM appointment ended by resignation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImAppointmentApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -3566,9 +3866,11 @@ components:
         - id
         - uniqueId
         - fullName
-        - email
         - mobileNumber
         - role
+        - isIm
+        - onBreak
+        - dailySadhanaReminderEnabled
         - residenceStatus
         - accountStatus
         - createdAt
@@ -3585,20 +3887,37 @@ components:
         email:
           type: string
           format: email
+          nullable: true
           example: devotee@example.com
         mobileNumber:
           type: string
           example: '+919876543210'
         role:
           type: string
-          enum: [DEVOTEE, PREACHER, IM]
+          enum: [DEVOTEE, PREACHER]
           example: DEVOTEE
+        isIm:
+          type: boolean
+          description: True when this DEVOTEE account holds an active IM appointment
+          example: false
+        onBreak:
+          type: boolean
+          description: Self-service Seva break toggle
+          example: false
+        dailySadhanaReminderEnabled:
+          type: boolean
+          description: User preference for daily 9 PM IST Sadhana reminder
+          example: true
         centre:
           $ref: '#/components/schemas/CentreSummary'
         group:
-          $ref: '#/components/schemas/GroupSummary'
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/GroupSummary'
         counsellor:
-          $ref: '#/components/schemas/CounsellorSummary'
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/CounsellorSummary'
         residenceStatus:
           type: string
           enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
@@ -3707,7 +4026,7 @@ components:
           type: string
         status:
           type: string
-          enum: [PENDING, APPROVED, REJECTED]
+          enum: [PENDING, APPROVED, REJECTED, WITHDRAWN]
         reason:
           type: string
           nullable: true
@@ -3782,18 +4101,84 @@ components:
         - activityId
         - activityName
         - value
+        - marks
       properties:
         activityId:
           $ref: '#/components/schemas/Uuid'
         activityName:
           type: string
-          example: Japa Rounds
+          example: Japa Completion Time
         value:
           oneOf:
             - type: boolean
             - type: integer
             - type: number
             - type: string
+        marks:
+          type: number
+          format: double
+          example: 25
+
+    CategoryScoreSummary:
+      type: object
+      required:
+        - category
+        - marksObtained
+        - maxMarks
+        - percentage
+      properties:
+        category:
+          type: string
+          enum: [BODY, SOUL, STUDIES_AND_CLEANLINESS]
+        marksObtained:
+          type: number
+          format: double
+        maxMarks:
+          type: number
+          format: double
+        percentage:
+          type: number
+          format: double
+
+    WeeklyTargetProgress:
+      type: object
+      required:
+        - activityCode
+        - activityName
+        - totalSoFar
+        - weeklyTarget
+        - maxMarks
+        - marksSoFar
+      properties:
+        activityCode:
+          type: string
+        activityName:
+          type: string
+        totalSoFar:
+          type: number
+          format: double
+        weeklyTarget:
+          type: number
+          format: double
+        maxMarks:
+          type: number
+          format: double
+        marksSoFar:
+          type: number
+          format: double
+
+    SadhanaSlab:
+      type: object
+      required:
+        - marks
+      properties:
+        upToAndIncluding:
+          type: string
+          nullable: true
+          description: Checkpoint value (HH:mm or integer minutes); null for the final after-last-checkpoint slab
+        marks:
+          type: number
+          format: double
 
     SadhanaEntryData:
       type: object
@@ -3803,6 +4188,9 @@ components:
         - entryDate
         - activities
         - calculatedScore
+        - cardFillingMarks
+        - late
+        - configVersion
         - locked
         - createdAt
         - updatedAt
@@ -3821,10 +4209,25 @@ components:
           type: number
           format: double
           description: Calculated exclusively by the backend
-          example: 85
+          example: 85.5
+        cardFillingMarks:
+          type: number
+          format: double
+          description: 5 marks if submitted on entryDate or next day before 23:59:59 IST; 0 otherwise
+          example: 5
+        late:
+          type: boolean
+          example: false
+        configVersion:
+          type: string
+          example: '2026.12.22-v1'
+        categorySummaries:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryScoreSummary'
         locked:
           type: boolean
-          description: True once the weekly score is permanently locked (Monday 11:59 PM IST)
+          description: True once the weekly score is permanently locked (Tuesday 00:00:00 IST exclusive)
           example: false
         lockedAt:
           $ref: '#/components/schemas/DateTime'
@@ -3851,7 +4254,7 @@ components:
           $ref: '#/components/schemas/Date'
         locked:
           type: boolean
-          description: True once weekly scores are permanently locked at Monday 11:59 PM IST
+          description: True once weekly scores are permanently locked at Tuesday 00:00:00 IST exclusive
           example: false
         lockedAt:
           $ref: '#/components/schemas/DateTime'
@@ -3860,6 +4263,22 @@ components:
           type: number
           format: double
           example: 520
+        finalWeeklyPercentage:
+          type: number
+          format: double
+          description: Average of the 3 category percentages ((Body % + Soul % + Studies & Cleanliness %) / 3)
+          example: 84.50
+        configVersion:
+          type: string
+          example: '2026.12.22-v1'
+        categorySummaries:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryScoreSummary'
+        weeklyTargetProgress:
+          type: array
+          items:
+            $ref: '#/components/schemas/WeeklyTargetProgress'
         entries:
           type: array
           items:
@@ -3874,19 +4293,18 @@ components:
         currentWeekScore:
           type: number
           format: double
-          example: 425
+          example: 84.50
         currentMonthAverage:
           type: number
           format: double
           description: Excludes the current incomplete week
-          example: 84.5
+          example: 84.50
 
     SadhanaActivityDefinition:
       type: object
       description: |
-        Sadhana activity metadata aligned with the Sadhana Card workbook categories (BODY, SOUL, STUDIES_AND_CLEANLINESS).
-        Supports BOOLEAN, INTEGER, DECIMAL, TIME (HH:mm), and ENUM (e.g. ON_TIME, LATE, ABSENT).
-        Note: Card-filling marks (5/day on time, 0 late) and all activity scores are calculated exclusively by the backend.
+        Group-specific Sadhana activity metadata aligned with the 22 Dec 2026 Sadhana Scoring Specification.
+        Note: Yudhishtir has no STUDY_HOURS item; college-class penalties are removed; Skill Learning uses MINUTES.
       required:
         - id
         - code
@@ -3894,12 +4312,15 @@ components:
         - category
         - valueType
         - unit
+        - weeklyMaxMarks
+        - notDoneValue
+        - configVersion
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
         code:
           type: string
-          description: Stable activity code (e.g. WAKE_UP_TIME, DAY_REST_MINUTES, TO_BED_TIME, JAPA_COMPLETION_TIME, SP_BOOK_READING_MINUTES, PRESCRIBED_HEARING_MINUTES, COMMON_COUNSELLOR_CLASS, MANGAL_ARTI_NA_TA, MORNING_CLASS, SHIKSHASHTAKAM_REPORTING, STUDY_HOURS, COLLEGE_CLASS_BUNKS, COLLEGE_CLASS_SLEEPS, CLEANLINESS, CLEANING_ALLOTTED_AREA, SKILL_LEARNING)
+          description: Activity code (WAKE_UP_TIME, DAY_REST_MINUTES, TO_BED_TIME, JAPA_COMPLETION_TIME, SP_BOOK_READING_MINUTES, PRESCRIBED_HEARING_MINUTES, COMMON_COUNSELLOR_CLASS, MANGAL_ARTI_NA_TA, MORNING_CLASS, SHIKSHASHTAKAM_REPORTING, STUDY_HOURS, CLEANLINESS, CLEANING_ALLOTTED_AREA, SKILL_LEARNING)
           example: WAKE_UP_TIME
         name:
           type: string
@@ -3914,7 +4335,7 @@ components:
           example: TIME
         unit:
           type: string
-          enum: [BOOLEAN, ROUNDS, MINUTES, HOURS, HH_MM, STATUS, COUNT]
+          enum: [BOOLEAN, MINUTES, HOURS, HH_MM, STATUS]
           example: HH_MM
         allowedValues:
           type: array
@@ -3928,6 +4349,30 @@ components:
         maxValue:
           type: number
           nullable: true
+        weeklyMaxMarks:
+          type: number
+          format: double
+          example: 175
+        weeklyTarget:
+          type: number
+          format: double
+          nullable: true
+          description: Group weekly target for weekly-total activities (e.g. 210/270/300/330 mins)
+        notDoneValue:
+          description: Explicit not-done value required when activity is not performed
+          oneOf:
+            - type: boolean
+            - type: integer
+            - type: number
+            - type: string
+        slabs:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/SadhanaSlab'
+        configVersion:
+          type: string
+          example: '2026.12.22-v1'
 
     # --------------------------------------------------------------------------
     # Leaderboard Schemas
@@ -3951,7 +4396,7 @@ components:
           $ref: '#/components/schemas/Uuid'
         uniqueId:
           type: string
-          example: DEV001
+          example: GGD-00001
         devoteeName:
           type: string
           example: Devotee Name
@@ -3959,11 +4404,11 @@ components:
           $ref: '#/components/schemas/Uuid'
         groupName:
           type: string
-          example: Group A
+          example: Arjuna
         score:
           type: number
           format: double
-          example: 95
+          example: 84.50
 
     LeaderboardData:
       type: object
@@ -4548,7 +4993,7 @@ components:
           enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
         status:
           type: string
-          enum: [PENDING, APPROVED, REJECTED]
+          enum: [PENDING, APPROVED, REJECTED, WITHDRAWN]
         reason:
           type: string
           nullable: true
@@ -4621,21 +5066,25 @@ components:
       type: object
       required:
         - centreId
-        - pendingRequestsCount
+        - totalBookingsCount
+        - pendingReplacementsCount
         - pendingCompletionsCount
-        - pendingChangeRequestsCount
         - activeShortagesCount
       properties:
         centreId:
           $ref: '#/components/schemas/Uuid'
-        pendingRequestsCount:
+        totalBookingsCount:
           type: integer
+          example: 24
+        pendingReplacementsCount:
+          type: integer
+          example: 2
         pendingCompletionsCount:
           type: integer
-        pendingChangeRequestsCount:
-          type: integer
+          example: 5
         activeShortagesCount:
           type: integer
+          example: 3
 
     ImAppointmentData:
       type: object
@@ -5737,3 +6186,142 @@ components:
             $ref: '#/components/schemas/CentreTransferRequestData'
         meta:
           $ref: '#/components/schemas/PaginationMeta'
+
+
+    AppConfigData:
+      type: object
+      required:
+        - serverTimeUtc
+        - minimumAppVersion
+        - maintenanceMode
+      properties:
+        serverTimeUtc:
+          $ref: '#/components/schemas/DateTime'
+        minimumAppVersion:
+          type: string
+          example: '1.0.0'
+        maintenanceMode:
+          type: boolean
+          example: false
+
+    AppConfigApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: App configuration retrieved
+        data:
+          $ref: '#/components/schemas/AppConfigData'
+        meta:
+          nullable: true
+          example: null
+
+    NotificationSettingsRequest:
+      type: object
+      required:
+        - dailySadhanaReminderEnabled
+      properties:
+        dailySadhanaReminderEnabled:
+          type: boolean
+          example: true
+
+    NotificationSettingsApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Notification settings updated
+        data:
+          $ref: '#/components/schemas/NotificationSettingsRequest'
+        meta:
+          nullable: true
+          example: null
+
+    MonitoredDevoteeItem:
+      type: object
+      required:
+        - id
+        - uniqueId
+        - fullName
+        - centreName
+        - residenceStatus
+        - accountStatus
+        - relationship
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        uniqueId:
+          type: string
+          example: GGD-00001
+        fullName:
+          type: string
+        centreName:
+          type: string
+        groupName:
+          type: string
+          nullable: true
+        residenceStatus:
+          type: string
+          enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
+        accountStatus:
+          type: string
+          enum: [PENDING_APPROVAL, ACTIVE, REJECTED, SUSPENDED, DEACTIVATED]
+        relationship:
+          type: string
+          enum: [COUNSELEE, RESIDENT, BOTH]
+
+    PaginatedMonitoredDevoteeApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Monitored devotees retrieved
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonitoredDevoteeItem'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    SuspendDevoteeRequest:
+      type: object
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    DirectResidenceStatusRequest:
+      type: object
+      required:
+        - residenceStatus
+      properties:
+        residenceStatus:
+          type: string
+          enum: [ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE]
+        reason:
+          type: string
+          maxLength: 500
+
+    ImSevaCapacityUpdateRequest:
+      type: object
+      required:
+        - capacityPerDay
+      properties:
+        capacityPerDay:
+          type: integer
+          minimum: 1
