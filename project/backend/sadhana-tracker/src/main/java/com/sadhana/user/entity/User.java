@@ -74,6 +74,9 @@ public class User extends BaseAuditEntity {
     @Column(name = "profile_photo_url", length = 500)
     private String profilePhotoUrl;
 
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
     /**
      * Effective API role string: returns "IM" when a devotee holds an active IM appointment.
      */

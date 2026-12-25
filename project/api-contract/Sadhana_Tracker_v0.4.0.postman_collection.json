@@ -360,6 +360,23 @@
           }
         },
         {
+          "name": "Request account deletion",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            }
+          }
+        },
+        {
           "name": "Get current user audit history",
           "request": {
             "method": "GET",
@@ -2500,7 +2517,7 @@
       ]
     },
     {
-      "name": "Centre Transfer (Proposed)",
+      "name": "Centre Transfer",
       "item": [
         {
           "name": "Submit a centre transfer request",

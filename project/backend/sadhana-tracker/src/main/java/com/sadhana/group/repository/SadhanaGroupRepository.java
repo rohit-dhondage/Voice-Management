@@ -12,4 +12,6 @@ public interface SadhanaGroupRepository extends JpaRepository<SadhanaGroup, UUID
     List<SadhanaGroup> findByActiveTrueOrderByDisplayOrderAsc();
 
     Optional<SadhanaGroup> findByIdAndActiveTrue(UUID id);
+
+    Optional<SadhanaGroup> findByCodeIgnoreCase(String code);
 }

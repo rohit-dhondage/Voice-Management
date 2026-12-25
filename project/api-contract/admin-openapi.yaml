@@ -1,0 +1,472 @@
+openapi: 3.0.3
+info:
+  title: VOICE Sadhana Tracker — Developer (Admin) API
+  version: 0.5.0
+  description: |
+    Separate OpenAPI 3.0.3 contract for the Developer/Administrator web console (/api/v1/admin/**).
+    Uses a separate JWT signing key, aud: sadhana-admin, email + password + TOTP MFA, and append-only audit logging.
+    Never included in the mobile application.
+
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local development server
+
+security:
+  - adminBearerAuth: []
+
+tags:
+  - name: Admin Auth
+  - name: Admin Centres
+  - name: Admin Requests
+  - name: Admin Users
+  - name: Admin Config & Health
+
+paths:
+  /admin/auth/login:
+    post:
+      tags: [Admin Auth]
+      summary: Step 1 — Email & password login (returns MFA challenge token)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminLoginRequest'
+      responses:
+        '200':
+          description: MFA challenge issued
+        '401':
+          description: Invalid credentials
+        '423':
+          description: Account temporarily locked after 5 failed attempts
+
+  /admin/auth/mfa/verify:
+    post:
+      tags: [Admin Auth]
+      summary: Step 2 — Verify TOTP authenticator code and issue admin JWT pair
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminMfaVerifyRequest'
+      responses:
+        '200':
+          description: Admin authenticated
+
+  /admin/auth/refresh:
+    post:
+      tags: [Admin Auth]
+      summary: Refresh admin access token (15m access / 12h refresh)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRefreshRequest'
+      responses:
+        '200':
+          description: Token refreshed
+
+  /admin/auth/logout:
+    post:
+      tags: [Admin Auth]
+      summary: Revoke admin refresh token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminRefreshRequest'
+      responses:
+        '200':
+          description: Logged out
+
+  /admin/me:
+    get:
+      tags: [Admin Auth]
+      summary: Get current Developer/Admin profile
+      responses:
+        '200':
+          description: Admin profile retrieved
+
+  /admin/centres:
+    get:
+      tags: [Admin Centres]
+      summary: List all centres (including Head Preacher status)
+      responses:
+        '200':
+          description: Centres retrieved
+    post:
+      tags: [Admin Centres]
+      summary: Create a new VOICE centre with Member ID prefix
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminCreateCentreRequest'
+      responses:
+        '201':
+          description: Centre created
+
+  /admin/centres/{id}:
+    patch:
+      tags: [Admin Centres]
+      summary: Update or deactivate a centre
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminUpdateCentreRequest'
+      responses:
+        '200':
+          description: Centre updated
+
+  /admin/centres/{id}/head-preacher:
+    post:
+      tags: [Admin Centres]
+      summary: Assign or transfer the Head Preacher role for a centre
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignHeadPreacherRequest'
+      responses:
+        '200':
+          description: Head Preacher assigned
+
+  /admin/requests:
+    get:
+      tags: [Admin Requests]
+      summary: List pending or historical workflow requests across all types
+      parameters:
+        - name: type
+          in: query
+          schema:
+            type: string
+            enum: [DEVOTEE_REGISTRATION, PREACHER_ONBOARDING, COUNSELLOR_CHANGE, RESIDENCE_STATUS_CHANGE, CENTRE_TRANSFER, IM_APPOINTMENT, ACCOUNT_DELETION]
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: centreId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: olderThanDays
+          in: query
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Requests retrieved
+
+  /admin/requests/{type}/{id}:
+    get:
+      tags: [Admin Requests]
+      summary: Get request details and override eligibility
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Request details retrieved
+
+  /admin/requests/{type}/{id}/decision:
+    post:
+      tags: [Admin Requests]
+      summary: Decide/override a request (first-preacher, no approver, >=7d SLA, or emergency=true)
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminOverrideDecisionRequest'
+      responses:
+        '200':
+          description: Decision recorded
+
+  /admin/users:
+    get:
+      tags: [Admin Users]
+      summary: Search users
+      parameters:
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Users retrieved
+
+  /admin/users/{id}:
+    get:
+      tags: [Admin Users]
+      summary: View user details
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: User retrieved
+
+  /admin/users/{id}/suspend:
+    post:
+      tags: [Admin Users]
+      summary: Suspend user (mandatory reason)
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: User suspended
+
+  /admin/users/{id}/reactivate:
+    post:
+      tags: [Admin Users]
+      summary: Reactivate user (mandatory reason)
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: User reactivated
+
+  /admin/users/{id}/deactivate:
+    post:
+      tags: [Admin Users]
+      summary: Deactivate/anonymise user (processes account deletion)
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: User deactivated
+
+  /admin/users/{id}/force-logout:
+    post:
+      tags: [Admin Users]
+      summary: Revoke all refresh tokens for user
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Sessions revoked
+
+  /admin/users/{id}/change-mobile:
+    post:
+      tags: [Admin Users]
+      summary: Admin-assisted mobile number change (requires OTP verificationToken on new number)
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminChangeMobileRequest'
+      responses:
+        '200':
+          description: Mobile number changed and sessions revoked
+
+  /admin/users/{id}/role:
+    post:
+      tags: [Admin Users]
+      summary: Promote an existing devotee to PREACHER (never an active IM)
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminReasonRequest'
+      responses:
+        '200':
+          description: Role updated
+
+  /admin/counsellor-reassignments:
+    post:
+      tags: [Admin Users]
+      summary: Bulk reassign all counselees from one preacher to another
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkCounsellorReassignRequest'
+      responses:
+        '200':
+          description: Counselees reassigned
+
+  /admin/app-config:
+    get:
+      tags: [Admin Config & Health]
+      summary: Get editable app configuration
+      responses:
+        '200':
+          description: Config retrieved
+    put:
+      tags: [Admin Config & Health]
+      summary: Update minimumAppVersion, maintenanceMode, and maintenanceMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminAppConfigUpdateRequest'
+      responses:
+        '200':
+          description: Config updated
+
+  /admin/audit-logs:
+    get:
+      tags: [Admin Config & Health]
+      summary: Read-only append-only admin audit log
+      parameters:
+        - name: actor
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: entityType
+          in: query
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Audit logs retrieved
+
+  /admin/dashboard:
+    get:
+      tags: [Admin Config & Health]
+      summary: Admin health dashboard (stuck requests, centres without Head Preacher/IM)
+      responses:
+        '200':
+          description: Dashboard retrieved
+
+components:
+  securitySchemes:
+    adminBearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    IdPathParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  schemas:
+    AdminLoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 8 }
+    AdminMfaVerifyRequest:
+      type: object
+      required: [challengeToken, totpCode]
+      properties:
+        challengeToken: { type: string }
+        totpCode: { type: string, pattern: '^[0-9]{6}$' }
+    AdminRefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    AdminCreateCentreRequest:
+      type: object
+      required: [code, name, city]
+      properties:
+        code: { type: string, minLength: 2, maxLength: 10 }
+        name: { type: string }
+        city: { type: string }
+    AdminUpdateCentreRequest:
+      type: object
+      properties:
+        name: { type: string }
+        city: { type: string }
+        active: { type: boolean }
+    AssignHeadPreacherRequest:
+      type: object
+      required: [preacherId, reason]
+      properties:
+        preacherId: { type: string, format: uuid }
+        reason: { type: string, minLength: 5 }
+    AdminOverrideDecisionRequest:
+      type: object
+      required: [decision, reason]
+      properties:
+        decision: { type: string, enum: [APPROVE, REJECT] }
+        reason: { type: string, minLength: 10 }
+        emergency: { type: boolean, default: false }
+    AdminReasonRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 5 }
+    AdminChangeMobileRequest:
+      type: object
+      required: [newMobileNumber, verificationToken, reason]
+      properties:
+        newMobileNumber: { type: string }
+        verificationToken: { type: string }
+        reason: { type: string, minLength: 5 }
+    BulkCounsellorReassignRequest:
+      type: object
+      required: [fromCounsellorId, toCounsellorId, reason]
+      properties:
+        fromCounsellorId: { type: string, format: uuid }
+        toCounsellorId: { type: string, format: uuid }
+        reason: { type: string, minLength: 5 }
+    AdminAppConfigUpdateRequest:
+      type: object
+      required: [minimumAppVersion, maintenanceMode]
+      properties:
+        minimumAppVersion: { type: string }
+        maintenanceMode: { type: boolean }
+        maintenanceMessage: { type: string, nullable: true }

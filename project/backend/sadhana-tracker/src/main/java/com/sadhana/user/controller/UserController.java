@@ -17,8 +17,10 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -125,5 +127,14 @@ public class UserController {
         return ApiResponse.ok(
                 "Break status updated",
                 userService.toggleOnBreak(currentUser.userId(), request));
+    }
+
+    @DeleteMapping
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.ACCEPTED)
+    public ApiResponse<Void> requestAccountDeletion(
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        userService.requestAccountDeletion(currentUser.userId());
+        return ApiResponse.ok("Account deletion request recorded");
     }
 }

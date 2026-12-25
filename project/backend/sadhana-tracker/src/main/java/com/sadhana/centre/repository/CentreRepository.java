@@ -15,4 +15,6 @@ public interface CentreRepository extends JpaRepository<Centre, UUID> {
     Optional<Centre> findByIdAndActiveTrue(UUID id);
 
     boolean existsByCodeIgnoreCase(String code);
+
+    Optional<Centre> findByCodeIgnoreCase(String code);
 }

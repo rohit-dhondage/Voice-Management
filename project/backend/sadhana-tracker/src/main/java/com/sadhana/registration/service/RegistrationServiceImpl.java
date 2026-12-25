@@ -83,7 +83,7 @@ public class RegistrationServiceImpl implements RegistrationService {
 
         if (userRepository.existsByMobileNumber(mobileNumber)) {
             throw new BusinessConflictException(
-                    "MOBILE_ALREADY_REGISTERED", "This mobile number is already registered.");
+                    "ALREADY_REGISTERED", "This mobile number is already registered.");
         }
 
         Centre centre = loadActiveCentre(request.centreId());
@@ -121,7 +121,7 @@ public class RegistrationServiceImpl implements RegistrationService {
 
         if (userRepository.existsByMobileNumber(mobileNumber)) {
             throw new BusinessConflictException(
-                    "MOBILE_ALREADY_REGISTERED", "This mobile number is already registered.");
+                    "ALREADY_REGISTERED", "This mobile number is already registered.");
         }
 
         Centre centre = loadActiveCentre(request.centreId());
@@ -207,6 +207,7 @@ public class RegistrationServiceImpl implements RegistrationService {
         user.setResidenceStatus(request.residenceStatus());
         user.setProfilePhotoUrl(trimToNull(request.profilePhotoUrl()));
         user.setAccountStatus(AccountStatus.PENDING_APPROVAL);
+        user.setRejectionReason(null);
         userRepository.save(user);
 
         regRequest.setCentre(centre);

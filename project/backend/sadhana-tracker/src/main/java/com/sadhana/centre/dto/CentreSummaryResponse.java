@@ -7,6 +7,10 @@ import java.util.UUID;
  */
 public record CentreSummaryResponse(
         UUID id,
-        String name
+        String name,
+        Boolean hasActiveHeadPreacher
 ) {
+    public CentreSummaryResponse(UUID id, String name) {
+        this(id, name, null);
+    }
 }

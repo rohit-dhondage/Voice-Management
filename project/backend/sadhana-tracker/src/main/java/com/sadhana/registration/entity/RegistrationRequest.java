@@ -56,4 +56,13 @@ public class RegistrationRequest extends BaseAuditEntity {
 
     @Column(name = "reviewed_by_id")
     private UUID reviewedById;
+
+    @Column(name = "reviewed_by_type", length = 20)
+    private String reviewedByType;
+
+    @Column(name = "override_reason", length = 500)
+    private String overrideReason;
+
+    @Column(name = "emergency_override", nullable = false)
+    private boolean emergencyOverride = false;
 }

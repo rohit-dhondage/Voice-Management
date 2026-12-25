@@ -70,11 +70,21 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new UnauthorizedException(
                         "INVALID_REFRESH_TOKEN", "Refresh token is invalid or has been revoked."));
 
+        Instant now = Instant.now();
+        if (session.getExpiresAt() != null && now.isAfter(session.getExpiresAt())) {
+            session.revoke(now);
+            refreshTokenRepository.save(session);
+            throw new UnauthorizedException(
+                    "REFRESH_TOKEN_EXPIRED", "Refresh token expired after 90 days of inactivity. Please log in again.");
+        }
+
         User user = userRepository.findWithDetailsById(session.getUserId())
                 .orElseThrow(() -> new UnauthorizedException(
                         "USER_NOT_FOUND", "User account no longer exists."));
 
         ensureAccountCanLogin(user);
+        session.slideExpiry(now);
+        refreshTokenRepository.save(session);
 
         return issueAccessToken(user, request.refreshToken());
     }

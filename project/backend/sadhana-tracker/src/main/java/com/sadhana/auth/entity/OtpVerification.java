@@ -47,4 +47,10 @@ public class OtpVerification extends BaseAuditEntity {
 
     @Column(name = "verification_token_consumed", nullable = false)
     private boolean verificationTokenConsumed = false;
+
+    @Column(name = "failed_attempts", nullable = false)
+    private int failedAttempts = 0;
+
+    @Column(name = "request_ip", length = 64)
+    private String requestIp;
 }

@@ -1,0 +1,13 @@
+package com.sadhana.admin.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.util.UUID;
+
+public record AssignHeadPreacherRequest(
+        @NotNull UUID preacherId,
+        @NotBlank @Size(min = 5, max = 500) String reason
+) {
+}

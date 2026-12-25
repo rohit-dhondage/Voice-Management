@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.UUID;
+
 /**
  * Represents an independent VOICE centre (e.g. GGD VOICE, Narhe Youth Center).
  */
@@ -32,6 +34,9 @@ public class Centre extends BaseAuditEntity {
 
     @Column(name = "member_sequence", nullable = false)
     private long memberSequence = 0L;
+
+    @Column(name = "head_preacher_id")
+    private UUID headPreacherId;
 
     public Centre(String code, String name, String city) {
         this.code = code;

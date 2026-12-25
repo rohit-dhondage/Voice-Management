@@ -18,9 +18,11 @@ import com.sadhana.user.dto.ProfilePhotoUploadResponse;
 import com.sadhana.user.dto.UpdateUserProfileRequest;
 import com.sadhana.user.dto.UserProfileMapper;
 import com.sadhana.user.dto.UserProfileResponse;
+import com.sadhana.user.entity.AccountDeletionRequest;
 import com.sadhana.user.entity.User;
 import com.sadhana.user.entity.UserAuditHistory;
 import com.sadhana.user.entity.UserBreakPeriod;
+import com.sadhana.user.repository.AccountDeletionRequestRepository;
 import com.sadhana.user.repository.UserAuditHistoryRepository;
 import com.sadhana.user.repository.UserBreakPeriodRepository;
 import com.sadhana.user.repository.UserRepository;
@@ -43,6 +45,7 @@ public class UserServiceImpl implements UserService {
     private final ProfilePhotoStorageService photoStorageService;
     private final SevaAssignmentRepository sevaAssignmentRepository;
     private final UserBreakPeriodRepository breakPeriodRepository;
+    private final AccountDeletionRequestRepository deletionRequestRepository;
 
     public UserServiceImpl(
             UserRepository userRepository,
@@ -51,7 +54,8 @@ public class UserServiceImpl implements UserService {
             OtpService otpService,
             ProfilePhotoStorageService photoStorageService,
             SevaAssignmentRepository sevaAssignmentRepository,
-            UserBreakPeriodRepository breakPeriodRepository
+            UserBreakPeriodRepository breakPeriodRepository,
+            AccountDeletionRequestRepository deletionRequestRepository
     ) {
         this.userRepository = userRepository;
         this.auditHistoryRepository = auditHistoryRepository;
@@ -60,6 +64,7 @@ public class UserServiceImpl implements UserService {
         this.photoStorageService = photoStorageService;
         this.sevaAssignmentRepository = sevaAssignmentRepository;
         this.breakPeriodRepository = breakPeriodRepository;
+        this.deletionRequestRepository = deletionRequestRepository;
     }
 
     @Override
@@ -205,6 +210,18 @@ public class UserServiceImpl implements UserService {
         userRepository.save(user);
         recordAudit(user, "ON_BREAK_TOGGLED", Boolean.toString(!targetBreak), Boolean.toString(targetBreak));
         return mapper.toProfileResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public void requestAccountDeletion(UUID userId) {
+        User user = loadUserWithDetails(userId);
+        if (deletionRequestRepository.existsByUserIdAndStatus(userId, "PENDING")) {
+            throw new BusinessConflictException(
+                    "DELETION_REQUEST_EXISTS", "An account deletion request is already pending.");
+        }
+        deletionRequestRepository.save(new AccountDeletionRequest(userId, user.getCentre().getId()));
+        recordAudit(user, "ACCOUNT_DELETION_REQUESTED", user.getAccountStatus().name(), "PENDING");
     }
 
     private User loadUserWithDetails(UUID userId) {

@@ -14,6 +14,8 @@ public class RegistrationMapper {
         return new RegistrationStatusResponse(
                 request.getId(),
                 request.getStatus().name(),
+                request.getRegistrationType().name(),
+                request.getReviewedByType(),
                 request.getRejectionReason(),
                 request.getSubmittedAt(),
                 request.getReviewedAt()

@@ -9,6 +9,8 @@ import com.sadhana.common.exception.RateLimitExceededException;
 import com.sadhana.common.exception.UnauthorizedException;
 import com.sadhana.common.util.TokenHashUtil;
 import com.sadhana.config.OtpProperties;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,24 +23,36 @@ import java.util.Base64;
 public class OtpServiceImpl implements OtpService {
 
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final int MAX_WRONG_ATTEMPTS = 5;
+    private static final long MAX_REQUESTS_PER_MOBILE_PER_HOUR = 5L;
+    private static final long MAX_REQUESTS_PER_IP_PER_DAY = 20L;
 
     private final OtpVerificationRepository otpRepository;
     private final OtpProperties otpProperties;
     private final OtpSender otpSender;
+    private final Environment environment;
 
     public OtpServiceImpl(
             OtpVerificationRepository otpRepository,
             OtpProperties otpProperties,
-            OtpSender otpSender
+            OtpSender otpSender,
+            Environment environment
     ) {
         this.otpRepository = otpRepository;
         this.otpProperties = otpProperties;
         this.otpSender = otpSender;
+        this.environment = environment;
     }
 
     @Override
     @Transactional
     public OtpRequestResponse requestOtp(String mobileNumber, OtpPurpose purpose) {
+        return requestOtp(mobileNumber, purpose, null);
+    }
+
+    @Override
+    @Transactional
+    public OtpRequestResponse requestOtp(String mobileNumber, OtpPurpose purpose, String clientIp) {
         Instant now = Instant.now();
 
         otpRepository.findTopByMobileNumberAndPurposeOrderByCreatedAtDesc(mobileNumber, purpose)
@@ -53,7 +67,27 @@ public class OtpServiceImpl implements OtpService {
                     }
                 });
 
-        String rawOtp = generateNumericOtp(otpProperties.length());
+        long hourlyCount = otpRepository.countByMobileNumberAndCreatedAtAfter(
+                mobileNumber, now.minus(1, ChronoUnit.HOURS));
+        if (hourlyCount >= MAX_REQUESTS_PER_MOBILE_PER_HOUR) {
+            throw new RateLimitExceededException(
+                    "Hourly OTP request limit reached for this mobile number. Try again later.",
+                    3600L);
+        }
+
+        if (clientIp != null && !clientIp.isBlank()) {
+            long dailyIpCount = otpRepository.countByRequestIpAndCreatedAtAfter(
+                    clientIp, now.minus(1, ChronoUnit.DAYS));
+            if (dailyIpCount >= MAX_REQUESTS_PER_IP_PER_DAY) {
+                throw new RateLimitExceededException(
+                        "Daily OTP request limit reached from this network. Try again tomorrow.",
+                        3600L);
+            }
+        }
+
+        String rawOtp = environment.acceptsProfiles(Profiles.of("dev"))
+                ? "123456"
+                : generateNumericOtp(otpProperties.length());
         Instant expiresAt = now.plus(otpProperties.expiryMinutes(), ChronoUnit.MINUTES);
 
         OtpVerification record = new OtpVerification();
@@ -61,6 +95,7 @@ public class OtpServiceImpl implements OtpService {
         record.setPurpose(purpose);
         record.setOtpHash(TokenHashUtil.sha256Hex(rawOtp));
         record.setExpiresAt(expiresAt);
+        record.setRequestIp(clientIp);
         otpRepository.save(record);
 
         otpSender.sendOtp(mobileNumber, rawOtp, purpose);
@@ -69,7 +104,7 @@ public class OtpServiceImpl implements OtpService {
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = {UnauthorizedException.class, RateLimitExceededException.class})
     public OtpVerifyResponse verifyOtp(String mobileNumber, String otp, OtpPurpose purpose) {
         Instant now = Instant.now();
 
@@ -80,12 +115,29 @@ public class OtpServiceImpl implements OtpService {
         if (record.isVerified()) {
             throw new UnauthorizedException("OTP_ALREADY_USED", "This OTP has already been used.");
         }
+        if (record.getFailedAttempts() >= MAX_WRONG_ATTEMPTS) {
+            throw new RateLimitExceededException(
+                    "OTP_ATTEMPTS_EXCEEDED",
+                    "This OTP was invalidated after 5 failed attempts. Please request a new OTP.",
+                    otpProperties.resendCooldownSeconds());
+        }
         if (now.isAfter(record.getExpiresAt())) {
             throw new UnauthorizedException("OTP_EXPIRED", "OTP has expired. Please request a new one.");
         }
         if (!TokenHashUtil.sha256Hex(otp).equals(record.getOtpHash())) {
-            // Unlimited attempts confirmed: do not lock or invalidate record on wrong OTP.
-            throw new UnauthorizedException("INVALID_OTP", "The submitted OTP is incorrect.");
+            int attempts = record.getFailedAttempts() + 1;
+            record.setFailedAttempts(attempts);
+            otpRepository.save(record);
+            int remaining = MAX_WRONG_ATTEMPTS - attempts;
+            if (remaining <= 0) {
+                throw new RateLimitExceededException(
+                        "OTP_ATTEMPTS_EXCEEDED",
+                        "Warning: 5 failed attempts reached. This OTP is now invalidated; please request a new OTP.",
+                        otpProperties.resendCooldownSeconds());
+            }
+            throw new UnauthorizedException(
+                    "INVALID_OTP",
+                    "The submitted OTP is incorrect. Warning: " + remaining + " attempt(s) remaining.");
         }
 
         String rawVerificationToken = generateRandomToken();

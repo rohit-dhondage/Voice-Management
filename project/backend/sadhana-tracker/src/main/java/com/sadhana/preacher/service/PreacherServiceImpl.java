@@ -111,6 +111,10 @@ public class PreacherServiceImpl implements PreacherService {
     @Transactional(readOnly = true)
     public Page<RegistrationSummaryResponse> listPendingPreacherOnboarding(UUID preacherId, Pageable pageable) {
         User preacher = loadActivePreacher(preacherId);
+        UUID headId = preacher.getCentre().getHeadPreacherId();
+        if (headId == null || !headId.equals(preacherId)) {
+            return Page.empty(pageable);
+        }
         return registrationRepository
                 .findByCentreIdAndRegistrationTypeAndStatusOrderBySubmittedAtAsc(
                         preacher.getCentre().getId(),
@@ -154,6 +158,15 @@ public class PreacherServiceImpl implements PreacherService {
                     "This registration has already been resolved with status: " + regRequest.getStatus());
         }
 
+        if (expectedType == RegistrationType.PREACHER) {
+            UUID headId = preacher.getCentre().getHeadPreacherId();
+            if (headId == null || !headId.equals(preacherId)) {
+                throw new ForbiddenOperationException(
+                        "HEAD_PREACHER_REQUIRED",
+                        "Only the centre's active Head Preacher may approve or reject preacher onboarding.");
+            }
+        }
+
         User applicant = regRequest.getUser();
         Instant now = Instant.now();
 
@@ -161,14 +174,17 @@ public class PreacherServiceImpl implements PreacherService {
             regRequest.setStatus(RegistrationStatus.APPROVED);
             regRequest.setRejectionReason(null);
             applicant.setAccountStatus(AccountStatus.ACTIVE);
+            applicant.setRejectionReason(null);
         } else {
             regRequest.setStatus(RegistrationStatus.REJECTED);
             regRequest.setRejectionReason(request.reason().trim());
             applicant.setAccountStatus(AccountStatus.REJECTED);
+            applicant.setRejectionReason(request.reason().trim());
         }
 
         regRequest.setReviewedAt(now);
         regRequest.setReviewedById(preacher.getId());
+        regRequest.setReviewedByType("PREACHER");
 
         userRepository.save(applicant);
         registrationRepository.save(regRequest);

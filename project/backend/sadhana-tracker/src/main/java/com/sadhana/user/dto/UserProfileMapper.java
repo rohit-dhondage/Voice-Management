@@ -13,8 +13,13 @@ import org.springframework.stereotype.Component;
 public class UserProfileMapper {
 
     public UserProfileResponse toProfileResponse(User user) {
+        boolean hasHead = user.getCentre().getHeadPreacherId() != null;
         CentreSummaryResponse centre = new CentreSummaryResponse(
-                user.getCentre().getId(), user.getCentre().getName());
+                user.getCentre().getId(), user.getCentre().getName(), hasHead);
+
+        boolean isCentreHead = user.getRole() == com.sadhana.user.entity.UserRole.PREACHER
+                && user.getCentre().getHeadPreacherId() != null
+                && user.getCentre().getHeadPreacherId().equals(user.getId());
 
         GroupSummaryResponse group = user.getGroup() != null
                 ? new GroupSummaryResponse(user.getGroup().getId(), user.getGroup().getName())
@@ -36,6 +41,7 @@ public class UserProfileMapper {
                 user.getMobileNumber(),
                 user.getRole().name(),
                 user.isActiveIm(),
+                isCentreHead,
                 user.isOnBreak(),
                 user.isDailySadhanaReminderEnabled(),
                 centre,
@@ -43,6 +49,7 @@ public class UserProfileMapper {
                 counsellor,
                 user.getResidenceStatus().name(),
                 user.getAccountStatus().name(),
+                user.getRejectionReason(),
                 user.getProfilePhotoUrl(),
                 user.getCreatedAt()
         );

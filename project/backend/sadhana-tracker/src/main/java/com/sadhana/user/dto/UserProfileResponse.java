@@ -18,6 +18,7 @@ public record UserProfileResponse(
         String mobileNumber,
         String role,
         boolean isIm,
+        boolean isCentreHead,
         boolean onBreak,
         boolean dailySadhanaReminderEnabled,
         CentreSummaryResponse centre,
@@ -25,6 +26,7 @@ public record UserProfileResponse(
         CounsellorRefResponse counsellor,
         String residenceStatus,
         String accountStatus,
+        String rejectionReason,
         String profilePhotoUrl,
         Instant createdAt
 ) {

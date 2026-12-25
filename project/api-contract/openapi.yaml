@@ -1,10 +1,10 @@
 openapi: 3.0.3
 info:
   title: VOICE Sadhana Tracker & Seva Management API
-  version: 0.4.0
+  version: 0.5.0
   description: |
-    OpenAPI 3.0.3 contract for the VOICE Sadhana Tracker & Seva Management system (v0.4.0).
-    Incorporates Seva v2, the 22 Dec 2026 Sadhana Scoring Specification, and all confirmed business decisions.
+    OpenAPI 3.0.3 contract for the VOICE Sadhana Tracker & Seva Management system (v0.5.0).
+    Incorporates Seva v2, the 22 Dec 2026 Sadhana Scoring Specification, Head Preacher governance, OTP limits, and account deletion.
 
     Conventions:
     - Base path: /api/v1
@@ -55,7 +55,7 @@ tags:
     description: In-charge/Manager Seva management, completions, shortages, and appointments
   - name: Notifications
     description: In-app notifications and FCM device token management
-  - name: Centre Transfer (Proposed)
+  - name: Centre Transfer
     description: "Centre transfer request and approval workflow"
 
 paths:
@@ -435,6 +435,27 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    delete:
+      tags:
+        - Users
+      summary: Request account deletion
+      description: |
+        Creates an account-deletion request for the authenticated user (Google Play compliance).
+        Processed by the Developer/Administrator: personal data is anonymised while historical scores are preserved.
+      responses:
+        '202':
+          description: Account deletion request recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmptySuccessApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalServerError'
 
@@ -3065,7 +3086,7 @@ paths:
   /centre-transfer-requests:
     post:
       tags:
-        - Centre Transfer (Proposed)
+        - Centre Transfer
       summary: "Submit a centre transfer request"
       description: |
         Proposed endpoint to request a centre transfer and record the destination centre.
@@ -3095,7 +3116,7 @@ paths:
   /centre-transfer-requests/me:
     get:
       tags:
-        - Centre Transfer (Proposed)
+        - Centre Transfer
       summary: "Get own centre transfer requests"
       description: Proposed endpoint to list centre transfer requests for the authenticated user.
       parameters:
@@ -3116,7 +3137,7 @@ paths:
   /centre-transfer-requests/pending:
     get:
       tags:
-        - Centre Transfer (Proposed)
+        - Centre Transfer
       summary: "View pending centre transfer requests"
       description: |
         Proposed endpoint for authorised approvers to view pending centre transfer requests.
@@ -3140,7 +3161,7 @@ paths:
   /centre-transfer-requests/{id}/decision:
     post:
       tags:
-        - Centre Transfer (Proposed)
+        - Centre Transfer
       summary: "Approve or reject a centre transfer request"
       description: |
         Proposed endpoint for centre transfer approval/rejection decisions.
@@ -3176,7 +3197,7 @@ paths:
   /users/me/centre-history:
     get:
       tags:
-        - Centre Transfer (Proposed)
+        - Centre Transfer
       summary: "Get own centre membership history"
       description: Proposed endpoint to retrieve historical centre memberships and transfers for the authenticated user.
       responses:
@@ -3463,6 +3484,11 @@ components:
         actorName:
           type: string
           example: Preacher Name
+        actorType:
+          type: string
+          enum: [DEVOTEE, PREACHER, DEVELOPER, SYSTEM]
+          nullable: true
+          example: PREACHER
         previousValue:
           type: string
           nullable: true
@@ -3688,6 +3714,15 @@ components:
           type: string
           enum: [PENDING, APPROVED, REJECTED]
           example: PENDING
+        applicantType:
+          type: string
+          enum: [DEVOTEE, PREACHER]
+          example: DEVOTEE
+        reviewedByType:
+          type: string
+          enum: [PREACHER, DEVELOPER]
+          nullable: true
+          example: PREACHER
         rejectionReason:
           type: string
           nullable: true
@@ -3769,6 +3804,10 @@ components:
         name:
           type: string
           example: Centre Name
+        hasActiveHeadPreacher:
+          type: boolean
+          nullable: true
+          example: true
 
     CentreDetail:
       type: object
@@ -3782,6 +3821,10 @@ components:
         name:
           type: string
           example: Centre Name
+        hasActiveHeadPreacher:
+          type: boolean
+          nullable: true
+          example: true
         city:
           type: string
           nullable: true
@@ -3858,6 +3901,10 @@ components:
           type: boolean
           description: True when this DEVOTEE account holds an active IM appointment
           example: false
+        isCentreHead:
+          type: boolean
+          description: True when this PREACHER is the centre's active Head Preacher
+          example: false
         onBreak:
           type: boolean
           description: Self-service Seva break toggle
@@ -3884,6 +3931,10 @@ components:
           type: string
           enum: [PENDING_APPROVAL, ACTIVE, REJECTED, SUSPENDED, DEACTIVATED]
           example: ACTIVE
+        rejectionReason:
+          type: string
+          nullable: true
+          description: Present when accountStatus is REJECTED so the applicant can pre-fill resubmission
         profilePhotoUrl:
           type: string
           nullable: true

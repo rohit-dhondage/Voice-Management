@@ -35,4 +35,6 @@ public interface UserService {
     ProfilePhotoUploadResponse uploadProfilePhoto(UUID authenticatedUserId, String verificationToken, MultipartFile file);
 
     UserProfileResponse toggleOnBreak(UUID userId, OnBreakToggleRequest request);
+
+    void requestAccountDeletion(UUID userId);
 }

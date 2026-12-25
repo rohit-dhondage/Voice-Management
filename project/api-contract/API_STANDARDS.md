@@ -1,6 +1,6 @@
 # VOICE Sadhana Tracker & Seva Management — API Standards
 
-**Contract Version:** `0.4.0` (Finalized)  
+**Contract Version:** `0.5.0` (Finalized)  
 **OpenAPI Target:** `3.0.3` ([openapi.yaml](./openapi.yaml))  
 **Backend:** Java 21 / Spring Boot 3.5.x / PostgreSQL / Hibernate  
 **Frontend:** Flutter / Dart  
@@ -110,7 +110,9 @@ All `4xx` and `5xx` error responses use `Content-Type: application/problem+json`
 | `USER_ON_BREAK` | `409` | Devotee is currently `On Break` and must turn it off before booking |
 | `CAPACITY_BELOW_BOOKED` | `409` | New `capacityPerDay` is below already-booked count on an upcoming date |
 | `ACTIVE_FUTURE_SEVAS_EXIST` | `409` | Cannot turn `On Break` while holding unreplaced future Sevas |
-| `RATE_LIMIT_EXCEEDED` | `429` | OTP resend cooldown active (see `Retry-After` header) |
+| `ALREADY_REGISTERED` | `409` | Mobile number is already registered |
+| `RATE_LIMIT_EXCEEDED` | `429` | OTP resend cooldown or hourly/daily cap exceeded (see `Retry-After` header) |
+| `OTP_ATTEMPTS_EXCEEDED` | `429` | OTP invalidated after 5 failed verification attempts |
 | `INTERNAL_ERROR` | `500` | Unexpected server error |
 
 ---

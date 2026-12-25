@@ -11,6 +11,7 @@ import com.sadhana.auth.dto.RefreshTokenRequest;
 import com.sadhana.auth.service.AuthService;
 import com.sadhana.auth.service.OtpService;
 import com.sadhana.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,10 +34,17 @@ public class AuthController {
     }
 
     @PostMapping("/otp/request")
-    public ApiResponse<OtpRequestResponse> requestOtp(@Valid @RequestBody OtpRequest request) {
+    public ApiResponse<OtpRequestResponse> requestOtp(
+            @Valid @RequestBody OtpRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        String clientIp = httpRequest.getHeader("X-Forwarded-For");
+        if (clientIp == null || clientIp.isBlank()) {
+            clientIp = httpRequest.getRemoteAddr();
+        }
         return ApiResponse.ok(
                 "OTP sent successfully",
-                otpService.requestOtp(request.mobileNumber(), request.purpose()));
+                otpService.requestOtp(request.mobileNumber(), request.purpose(), clientIp));
     }
 
     @PostMapping("/otp/verify")
