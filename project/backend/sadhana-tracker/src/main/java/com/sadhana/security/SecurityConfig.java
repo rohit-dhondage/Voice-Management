@@ -55,6 +55,7 @@ public class SecurityConfig {
                         ).permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/centres", "/api/v1/groups", "/api/v1/preachers/available").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/users/me/profile-photo").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me").hasAnyRole("DEVOTEE", "PREACHER", "LIMITED")
                         .requestMatchers(
                                 "/api/v1/registrations/me/status",
                                 "/api/v1/registrations/me/resubmit",

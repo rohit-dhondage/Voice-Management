@@ -1,0 +1,2618 @@
+{
+  "info": {
+    "name": "VOICE Sadhana Tracker API (v0.4.0)",
+    "_postman_id": "493d923c-56a9-439f-8423-2b608b7e6311",
+    "description": "Generated from project/api-contract/openapi.yaml (v0.4.0)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Get app configuration and server time",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/app/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "app",
+                "config"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Request an OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/otp/request",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "otp",
+                "request"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Verify an OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/otp/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "otp",
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Authenticate user via Mobile OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Refresh access token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "refresh"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Logout and invalidate refresh session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Registration",
+      "item": [
+        {
+          "name": "Submit devotee registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/devotees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "devotees"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get registration dropdown options",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/options",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "options"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check own registration status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/me/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "me",
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Resubmit a rejected registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/me/resubmit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "me",
+                "resubmit"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Submit preacher onboarding",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/preachers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                "preachers"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Get registration decision history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/registrations/{id}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "registrations",
+                ":id",
+                "history"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Get current user profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update current user profile",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get current user audit history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "history"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Request mobile number change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/mobile-change/request",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "mobile-change",
+                "request"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Verify and complete mobile number change",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/mobile-change/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "mobile-change",
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Upload profile photo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/profile-photo",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "profile-photo"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Toggle On Break status for Seva",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/break",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "break"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Submit residence status change request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/residence-status-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "residence-status-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get own residence status change requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/residence-status-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "residence-status-requests",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Withdraw own pending residence status change request",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/residence-status-requests/{id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "residence-status-requests",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update notification settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/notification-settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "notification-settings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Centres",
+      "item": [
+        {
+          "name": "List centres",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/centres",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "centres"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get centre details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/centres/{id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "centres",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Groups",
+      "item": [
+        {
+          "name": "List Sadhana groups",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/groups",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "groups"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Counsellor",
+      "item": [
+        {
+          "name": "Get available registered counsellors",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preachers/available",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preachers",
+                "available"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submit counsellor change request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/counsellor-change-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "counsellor-change-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get own counsellor change requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/counsellor-change-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "counsellor-change-requests",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Get pending counsellor change requests for review",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/counsellor-change-requests/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "counsellor-change-requests",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Withdraw own pending counsellor change request",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/counsellor-change-requests/{id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "counsellor-change-requests",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Decide a counsellor change request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/counsellor-change-requests/{id}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "counsellor-change-requests",
+                ":id",
+                "decision"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Sadhana",
+      "item": [
+        {
+          "name": "Get current week's Sadhana entries",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/me/current-week",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "me",
+                "current-week"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Sadhana entries for a specific week",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/me/weeks/{weekStartDate}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "me",
+                "weeks",
+                ":weekStartDate"
+              ],
+              "variable": [
+                {
+                  "key": "weekStartDate",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Submit a Sadhana entry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/me/entries",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "me",
+                "entries"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Correct a Sadhana entry",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/me/entries/{id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "me",
+                "entries",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Get audit history for a corrected Sadhana entry",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/me/entries/{id}/audit-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "me",
+                "entries",
+                ":id",
+                "audit-history"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Sadhana history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/me/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "me",
+                "history"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Sadhana score summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/me/score-summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "me",
+                "score-summary"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Sadhana activities and group scoring rules",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/activities",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "activities"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get personal Sadhana streaks and monthly consistency stats",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sadhana/me/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "sadhana",
+                "me",
+                "stats"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Leaderboards",
+      "item": [
+        {
+          "name": "Get weekly group leaderboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leaderboards/weekly/group",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leaderboards",
+                "weekly",
+                "group"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get weekly combined leaderboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leaderboards/weekly/combined",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leaderboards",
+                "weekly",
+                "combined"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get monthly group leaderboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leaderboards/monthly/group",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leaderboards",
+                "monthly",
+                "group"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get monthly combined leaderboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leaderboards/monthly/combined",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leaderboards",
+                "monthly",
+                "combined"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get current user's leaderboard rankings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/leaderboards/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "leaderboards",
+                "me"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seva",
+      "item": [
+        {
+          "name": "Get Seva catalogue",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/catalogue",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "catalogue"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Seva week status and booking window timestamps",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/weeks/{weekStartDate}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "weeks",
+                ":weekStartDate",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "weekStartDate",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Seva availability for a date",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/availability",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "availability"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Book an available Seva directly",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seva/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "bookings"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get own weekly Seva minimum progress",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/me/weekly-progress",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "me",
+                "weekly-progress"
+              ]
+            }
+          }
+        },
+        {
+          "name": "View complete weekly Seva roster",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/roster/weekly",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "roster",
+                "weekly"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get own Seva assignments",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/assignments/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "assignments",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Seva assignment details",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/assignments/{id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "assignments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Get Seva assignment workflow history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/assignments/{id}/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "assignments",
+                ":id",
+                "history"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get eligible devotees for Seva replacement",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/assignments/{id}/replacement-candidates",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "assignments",
+                ":id",
+                "replacement-candidates"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send Seva replacement request to one or more devotees",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seva/assignments/{id}/replacement-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "assignments",
+                ":id",
+                "replacement-requests"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get incoming Seva replacement requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/replacement-requests/incoming",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "replacement-requests",
+                "incoming"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get outgoing Seva replacement requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/replacement-requests/outgoing",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "replacement-requests",
+                "outgoing"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Accept or reject a Seva replacement request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seva/replacement-requests/{id}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "replacement-requests",
+                ":id",
+                "decision"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Cancel an outgoing Seva replacement request",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/replacement-requests/{id}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "replacement-requests",
+                ":id",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Report Seva completion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/seva/assignments/{id}/completion",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "assignments",
+                ":id",
+                "completion"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Get own Seva completion history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/seva/completions/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "seva",
+                "completions",
+                "me"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Preacher",
+      "item": [
+        {
+          "name": "Get preacher dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "dashboard"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List assigned counselees (ranked)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/counselees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "counselees"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List active residents in own centre (ranked)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/centre-residents",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "centre-residents"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List deduplicated monitored devotees",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/devotees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "devotees"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Suspend a devotee account in authorised centre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/devotees/{id}/suspend",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "devotees",
+                ":id",
+                "suspend"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Reactivate a suspended devotee account in authorised centre",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/devotees/{id}/reactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "devotees",
+                ":id",
+                "reactivate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Directly set a devotee's residence status in authorised centre",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/devotees/{id}/residence-status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "devotees",
+                ":id",
+                "residence-status"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "View pending registrations",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/registrations/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "registrations",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Approve or reject a devotee registration",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/registrations/{id}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "registrations",
+                ":id",
+                "decision"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "View pending requests for preacher decision",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/requests/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "requests",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Decide an eligible preacher request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/requests/{id}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "requests",
+                ":id",
+                "decision"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] View pending preacher onboarding requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/onboarding/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "onboarding",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Decide a preacher onboarding request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/onboarding/{id}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "onboarding",
+                ":id",
+                "decision"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "View a devotee's Sadhana history (read-only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/devotees/{devoteeId}/sadhana",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "devotees",
+                ":devoteeId",
+                "sadhana"
+              ],
+              "variable": [
+                {
+                  "key": "devoteeId",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "View a devotee's Seva history (read-only)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/devotees/{devoteeId}/seva",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "devotees",
+                ":devoteeId",
+                "seva"
+              ],
+              "variable": [
+                {
+                  "key": "devoteeId",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Promote an assigned counselee to another Sadhana group",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/counselees/{id}/promote",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "counselees",
+                ":id",
+                "promote"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "View pending residence status change requests for assigned counselees",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/residence-status-requests/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "residence-status-requests",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Decide a residence status change request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/preacher/residence-status-requests/{id}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "preacher",
+                "residence-status-requests",
+                ":id",
+                "decision"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "IM",
+      "item": [
+        {
+          "name": "Get IM dashboard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/dashboard",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "dashboard"
+              ]
+            }
+          }
+        },
+        {
+          "name": "View IM Seva day table",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/day",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "day"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Assign a devotee to a Seva",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/assignments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "assignments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Update or release a Seva assignment",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/assignments/{id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "assignments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Lookup devotees for Seva assignment",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/devotees",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "devotees"
+              ]
+            }
+          }
+        },
+        {
+          "name": "End a devotee's On Break status",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/devotees/{id}/break/end",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "devotees",
+                ":id",
+                "break",
+                "end"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create a custom Seva for a week",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/custom",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "custom"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Edit or close a custom Seva",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/custom/{id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "custom",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "View pending Seva completions",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/completions/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "completions",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify or reject a Seva completion report",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/completions/{id}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "completions",
+                ":id",
+                "decision"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "View Seva shortages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/shortages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "shortages"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update daily capacity of a Seva for future dates",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/im/seva/catalogue/{id}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "seva",
+                "catalogue",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Resign as active IM",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/appointments/resign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "appointments",
+                "resign"
+              ]
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Get current active IM appointment for a centre",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/appointments/current",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "appointments",
+                "current"
+              ]
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Get IM appointment history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/im/appointments/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "appointments",
+                "history"
+              ]
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Appoint an IM for a centre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/im/appointments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "appointments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Formally terminate an active IM appointment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/im/appointments/{id}/terminate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "im",
+                "appointments",
+                ":id",
+                "terminate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "Get notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get unread notification count",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "unread-count"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark a notification as read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{id}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                ":id",
+                "read"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark all notifications as read",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "read-all"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Register or update FCM device token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                "fcm-token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Remove FCM device token",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/devices/fcm-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "devices",
+                "fcm-token"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Centre Transfer (Proposed)",
+      "item": [
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Submit a centre transfer request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/centre-transfer-requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "centre-transfer-requests"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Get own centre transfer requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/centre-transfer-requests/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "centre-transfer-requests",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] View pending centre transfer requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/centre-transfer-requests/pending",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "centre-transfer-requests",
+                "pending"
+              ]
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Approve or reject a centre transfer request",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/centre-transfer-requests/{id}/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "centre-transfer-requests",
+                ":id",
+                "decision"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": ""
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "[PROPOSED - PENDING APPROVAL] Get own centre membership history",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/me/centre-history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "me",
+                "centre-history"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -13,7 +13,7 @@
 2. Any endpoint, payload, or status-code change must be agreed in `openapi.yaml` **before** implementation.
 3. Endpoints marked `x-proposed: true` / `[PROPOSED - PENDING APPROVAL]` must be reviewed and approved before coding.
 
----
+---  
 
 ## 2. Core Conventions
 
@@ -115,3 +115,4 @@ All `4xx` and `5xx` error responses use `Content-Type: application/problem+json`
 - Use `@RestControllerAdvice` to map exceptions to `ProblemDetail` (`application/problem+json`).
 - Use `@Transactional` for multi-step state transitions and audit logging.
 - Manage all schema changes via Flyway migrations and store timestamps in UTC.
+ t

@@ -403,6 +403,7 @@ paths:
       summary: Get current user profile
       description: |
         Returns the authenticated user's profile. Never exposes password hashes, OTPs, or refresh tokens.
+        Also accessible (read-only) with a limited-scope token for `PENDING_APPROVAL` and `REJECTED` users so clients can inspect `accountStatus` and pre-fill registration resubmission forms.
       responses:
         '200':
           description: User profile retrieved
