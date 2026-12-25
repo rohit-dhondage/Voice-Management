@@ -1,7 +1,9 @@
 package com.sadhana.admin.entity;
 
+import com.sadhana.admin.security.TotpSecretEncryptor;
 import com.sadhana.common.entity.BaseAuditEntity;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -29,7 +31,8 @@ public class AdminUser extends BaseAuditEntity {
     @Column(name = "full_name", nullable = false, length = 120)
     private String fullName;
 
-    @Column(name = "totp_secret", nullable = false, length = 64)
+    @Convert(converter = TotpSecretEncryptor.class)
+    @Column(name = "totp_secret", nullable = false, length = 256)
     private String totpSecret;
 
     @Column(name = "active", nullable = false)
@@ -40,4 +43,7 @@ public class AdminUser extends BaseAuditEntity {
 
     @Column(name = "locked_until")
     private Instant lockedUntil;
+
+    @Column(name = "last_login_at")
+    private Instant lastLoginAt;
 }

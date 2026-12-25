@@ -35,6 +35,12 @@ public class AdminAuditLog extends BaseAuditEntity {
     @Column(name = "entity_id")
     private UUID entityId;
 
+    @Column(name = "request_id", length = 64)
+    private String requestId;
+
+    @Column(name = "ip", length = 64)
+    private String ip;
+
     @Column(name = "reason", length = 500)
     private String reason;
 
@@ -44,11 +50,19 @@ public class AdminAuditLog extends BaseAuditEntity {
     public AdminAuditLog(
             UUID adminId, String adminEmail, String action,
             String entityType, UUID entityId, String reason, String details) {
+        this(adminId, adminEmail, action, entityType, entityId, null, null, reason, details);
+    }
+
+    public AdminAuditLog(
+            UUID adminId, String adminEmail, String action,
+            String entityType, UUID entityId, String requestId, String ip, String reason, String details) {
         this.adminId = adminId;
         this.adminEmail = adminEmail;
         this.action = action;
         this.entityType = entityType;
         this.entityId = entityId;
+        this.requestId = requestId;
+        this.ip = ip;
         this.reason = reason;
         this.details = details;
     }

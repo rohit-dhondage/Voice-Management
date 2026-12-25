@@ -11,9 +11,9 @@ import java.util.UUID;
 
 public interface AdminAuthService {
 
-    AdminMfaChallengeResponse login(AdminLoginRequest request);
+    AdminMfaChallengeResponse login(AdminLoginRequest request, String clientIp);
 
-    AdminAuthResponse verifyMfa(AdminMfaVerifyRequest request);
+    AdminAuthResponse verifyMfa(AdminMfaVerifyRequest request, String clientIp);
 
     AdminAuthResponse refresh(AdminRefreshRequest request);
 

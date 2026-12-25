@@ -9,6 +9,7 @@ import com.sadhana.admin.dto.AdminRefreshRequest;
 import com.sadhana.admin.security.AdminPrincipal;
 import com.sadhana.admin.service.AdminAuthService;
 import com.sadhana.common.response.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,13 +32,20 @@ public class AdminAuthController {
     }
 
     @PostMapping("/auth/login")
-    public ApiResponse<AdminMfaChallengeResponse> login(@Valid @RequestBody AdminLoginRequest request) {
-        return ApiResponse.ok("MFA challenge issued", adminAuthService.login(request));
+    public ApiResponse<AdminMfaChallengeResponse> login(
+            @Valid @RequestBody AdminLoginRequest request, HttpServletRequest http) {
+        return ApiResponse.ok("MFA challenge issued", adminAuthService.login(request, resolveIp(http)));
     }
 
     @PostMapping("/auth/mfa/verify")
-    public ApiResponse<AdminAuthResponse> verifyMfa(@Valid @RequestBody AdminMfaVerifyRequest request) {
-        return ApiResponse.ok("Admin authenticated", adminAuthService.verifyMfa(request));
+    public ApiResponse<AdminAuthResponse> verifyMfa(
+            @Valid @RequestBody AdminMfaVerifyRequest request, HttpServletRequest http) {
+        return ApiResponse.ok("Admin authenticated", adminAuthService.verifyMfa(request, resolveIp(http)));
+    }
+
+    private String resolveIp(HttpServletRequest req) {
+        String fwd = req.getHeader("X-Forwarded-For");
+        return (fwd != null && !fwd.isBlank()) ? fwd.split(",")[0].trim() : req.getRemoteAddr();
     }
 
     @PostMapping("/auth/refresh")

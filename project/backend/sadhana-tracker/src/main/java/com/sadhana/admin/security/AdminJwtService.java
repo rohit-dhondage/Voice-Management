@@ -37,9 +37,12 @@ public class AdminJwtService {
         this.issuer = issuer;
     }
 
+    public record ChallengeClaims(UUID adminId, String jti) {}
+
     public String generateChallengeToken(UUID adminId, String email) {
         Instant now = Instant.now();
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .issuer(issuer)
                 .subject(adminId.toString())
                 .audience().add(AUDIENCE).and()
@@ -51,7 +54,7 @@ public class AdminJwtService {
                 .compact();
     }
 
-    public Optional<UUID> parseChallengeToken(String token) {
+    public Optional<ChallengeClaims> parseChallengeToken(String token) {
         try {
             Claims claims = Jwts.parser()
                     .verifyWith(signingKey)
@@ -60,10 +63,10 @@ public class AdminJwtService {
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
-            if (!"MFA_CHALLENGE".equals(claims.get(CLAIM_TYPE, String.class))) {
+            if (!"MFA_CHALLENGE".equals(claims.get(CLAIM_TYPE, String.class)) || claims.getId() == null) {
                 return Optional.empty();
             }
-            return Optional.of(UUID.fromString(claims.getSubject()));
+            return Optional.of(new ChallengeClaims(UUID.fromString(claims.getSubject()), claims.getId()));
         } catch (JwtException | IllegalArgumentException ex) {
             return Optional.empty();
         }
