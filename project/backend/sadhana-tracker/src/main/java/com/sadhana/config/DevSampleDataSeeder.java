@@ -31,6 +31,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
+import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
@@ -60,6 +61,7 @@ public class DevSampleDataSeeder implements ApplicationRunner {
     private final SevaCatalogueRepository sevaCatalogueRepository;
     private final SevaAssignmentRepository sevaAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Environment environment;
 
     public DevSampleDataSeeder(
             AdminUserRepository adminUserRepository,
@@ -71,7 +73,8 @@ public class DevSampleDataSeeder implements ApplicationRunner {
             SadhanaEntryRepository sadhanaEntryRepository,
             SevaCatalogueRepository sevaCatalogueRepository,
             SevaAssignmentRepository sevaAssignmentRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            Environment environment
     ) {
         this.adminUserRepository = adminUserRepository;
         this.centreRepository = centreRepository;
@@ -83,11 +86,22 @@ public class DevSampleDataSeeder implements ApplicationRunner {
         this.sevaCatalogueRepository = sevaCatalogueRepository;
         this.sevaAssignmentRepository = sevaAssignmentRepository;
         this.passwordEncoder = passwordEncoder;
+        this.environment = environment;
     }
 
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
+        if ("true".equalsIgnoreCase(environment.getProperty("dev.seed.reset"))) {
+            sevaAssignmentRepository.deleteAll();
+            sadhanaEntryRepository.deleteAll();
+            imAppointmentRepository.deleteAll();
+            registrationRepository.deleteAll();
+            centreRepository.findAll().forEach(c -> c.setHeadPreacherId(null));
+            userRepository.deleteAll();
+            adminUserRepository.deleteAll();
+            log.info("Dev seed reset complete; re-seeding sample data.");
+        }
         seedAdmins();
         if (userRepository.count() > 0) {
             return;
