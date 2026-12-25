@@ -894,7 +894,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Get audit history for a corrected Sadhana entry",
+          "name": "Get audit history for a corrected Sadhana entry",
           "request": {
             "method": "GET",
             "header": [],

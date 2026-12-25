@@ -93,8 +93,9 @@ public class LeaderboardController {
 
     @GetMapping("/me")
     public ApiResponse<MyLeaderboardResponse> getMyRankings(
-            @AuthenticationPrincipal AuthenticatedUser currentUser
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(defaultValue = "PERCENTAGE") LeaderboardMetricType metricType
     ) {
-        return ApiResponse.ok("Rankings retrieved", leaderboardService.getMyRankings(currentUser));
+        return ApiResponse.ok("Rankings retrieved", leaderboardService.getMyRankings(currentUser, metricType));
     }
 }

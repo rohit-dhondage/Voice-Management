@@ -27,5 +27,5 @@ public interface LeaderboardService {
             AuthenticatedUser actor, String month,
             LeaderboardMetricType metricType, boolean full, Pageable pageable);
 
-    MyLeaderboardResponse getMyRankings(AuthenticatedUser actor);
+    MyLeaderboardResponse getMyRankings(AuthenticatedUser actor, LeaderboardMetricType metricType);
 }

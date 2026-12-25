@@ -1050,11 +1050,10 @@ paths:
     get:
       tags:
         - Sadhana
-      summary: "[PROPOSED - PENDING APPROVAL] Get audit history for a corrected Sadhana entry"
+      summary: Get audit history for a corrected Sadhana entry
       description: |
-        Proposed endpoint to retrieve immutable audit history for a Sadhana entry and its corrections.
+        Retrieves immutable audit history for a Sadhana entry and its corrections.
         Accessible to the owning devotee and authorised preachers.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       responses:
@@ -1159,7 +1158,6 @@ paths:
         Returns backend-calculated streak and monthly consistency stats for the authenticated devotee.
         Late entries count toward streaks and consistency; streak breaks only if a day remains empty after the following day ends (IST).
         Backfilling a missed day before the Tuesday 00:00:00 IST lock restores the streak. Locked weeks allow no new entries or edits.
-      x-proposed: true
       parameters:
         - name: month
           in: query
@@ -1383,7 +1381,16 @@ paths:
       tags:
         - Leaderboards
       summary: Get current user's leaderboard rankings
-      description: Returns the authenticated devotee's weekly and monthly group and combined rankings.
+      description: Returns the authenticated devotee's weekly and monthly group and combined rankings for the selected metricType (PERCENTAGE by default, or CONSISTENCY).
+      parameters:
+        - name: metricType
+          in: query
+          required: false
+          description: Leaderboard metric to rank by (PERCENTAGE default, or CONSISTENCY)
+          schema:
+            type: string
+            enum: [PERCENTAGE, CONSISTENCY]
+            default: PERCENTAGE
       responses:
         '200':
           description: User leaderboard summary retrieved

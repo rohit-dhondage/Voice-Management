@@ -165,7 +165,7 @@ public class WorkbookSadhanaScoringEngine implements SadhanaScoringEngine {
     }
 
     private double scoreSkillLearning(int minutes) {
-        double dailyTarget = 60.0 / 7.0;
+        double dailyTarget = 600.0 / 7.0;
         double dailyMaxMarks = 10.0 / 7.0;
         return Math.min(minutes / dailyTarget, 1.0) * dailyMaxMarks;
     }

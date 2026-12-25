@@ -135,7 +135,8 @@ public class LeaderboardServiceImpl implements LeaderboardService {
     }
 
     @Override
-    public MyLeaderboardResponse getMyRankings(AuthenticatedUser actor) {
+    public MyLeaderboardResponse getMyRankings(AuthenticatedUser actor, LeaderboardMetricType metricType) {
+        LeaderboardMetricType effectiveMetric = metricType != null ? metricType : LeaderboardMetricType.PERCENTAGE;
         User me = userRepository.findWithDetailsById(actor.userId())
                 .orElseThrow(() -> new ResourceNotFoundException("User", actor.userId()));
         if (me.getGroup() == null) {
@@ -147,16 +148,16 @@ public class LeaderboardServiceImpl implements LeaderboardService {
         String myGroupCode = me.getGroup().getCode();
 
         LeaderboardEntryResponse weeklyGroup = findUserEntry(
-                computeWeeklyRankings(actor.centreId(), lastCompletedWeek, myGroupCode, LeaderboardMetricType.PERCENTAGE),
+                computeWeeklyRankings(actor.centreId(), lastCompletedWeek, myGroupCode, effectiveMetric),
                 me.getId());
         LeaderboardEntryResponse weeklyCombined = findUserEntry(
-                computeWeeklyRankings(actor.centreId(), lastCompletedWeek, null, LeaderboardMetricType.PERCENTAGE),
+                computeWeeklyRankings(actor.centreId(), lastCompletedWeek, null, effectiveMetric),
                 me.getId());
         LeaderboardEntryResponse monthlyGroup = findUserEntry(
-                computeMonthlyRankings(actor.centreId(), currentMonth, myGroupCode, LeaderboardMetricType.PERCENTAGE),
+                computeMonthlyRankings(actor.centreId(), currentMonth, myGroupCode, effectiveMetric),
                 me.getId());
         LeaderboardEntryResponse monthlyCombined = findUserEntry(
-                computeMonthlyRankings(actor.centreId(), currentMonth, null, LeaderboardMetricType.PERCENTAGE),
+                computeMonthlyRankings(actor.centreId(), currentMonth, null, effectiveMetric),
                 me.getId());
 
         return new MyLeaderboardResponse(weeklyGroup, weeklyCombined, monthlyGroup, monthlyCombined);

@@ -74,7 +74,7 @@ public class SadhanaScoringSpec {
                 case "NAKULA" -> 13.0;
                 default -> 30.0;
             };
-            case "SKILL_LEARNING" -> 60.0;
+            case "SKILL_LEARNING" -> 600.0;
             default -> null;
         };
     }
