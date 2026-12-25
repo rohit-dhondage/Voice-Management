@@ -262,7 +262,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Submit preacher onboarding",
+          "name": "Submit preacher onboarding",
           "request": {
             "method": "POST",
             "header": [
@@ -288,7 +288,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Get registration decision history",
+          "name": "Get registration decision history",
           "request": {
             "method": "GET",
             "header": [],
@@ -712,7 +712,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Get pending counsellor change requests for review",
+          "name": "Get pending counsellor change requests for review",
           "request": {
             "method": "GET",
             "header": [],
@@ -1253,7 +1253,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Get Seva assignment workflow history",
+          "name": "Get Seva assignment workflow history",
           "request": {
             "method": "GET",
             "header": [],
@@ -1754,7 +1754,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] View pending preacher onboarding requests",
+          "name": "View pending preacher onboarding requests",
           "request": {
             "method": "GET",
             "header": [],
@@ -1772,7 +1772,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Decide a preacher onboarding request",
+          "name": "Decide a preacher onboarding request",
           "request": {
             "method": "POST",
             "header": [
@@ -2271,7 +2271,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Get current active IM appointment for a centre",
+          "name": "Get current active IM appointment for a centre",
           "request": {
             "method": "GET",
             "header": [],
@@ -2289,7 +2289,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Get IM appointment history",
+          "name": "Get IM appointment history",
           "request": {
             "method": "GET",
             "header": [],
@@ -2307,7 +2307,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Appoint an IM for a centre",
+          "name": "Appoint an IM for a centre",
           "request": {
             "method": "POST",
             "header": [
@@ -2333,7 +2333,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Formally terminate an active IM appointment",
+          "name": "Formally terminate an active IM appointment",
           "request": {
             "method": "POST",
             "header": [
@@ -2503,7 +2503,7 @@
       "name": "Centre Transfer (Proposed)",
       "item": [
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Submit a centre transfer request",
+          "name": "Submit a centre transfer request",
           "request": {
             "method": "POST",
             "header": [
@@ -2528,7 +2528,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Get own centre transfer requests",
+          "name": "Get own centre transfer requests",
           "request": {
             "method": "GET",
             "header": [],
@@ -2545,7 +2545,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] View pending centre transfer requests",
+          "name": "View pending centre transfer requests",
           "request": {
             "method": "GET",
             "header": [],
@@ -2562,7 +2562,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Approve or reject a centre transfer request",
+          "name": "Approve or reject a centre transfer request",
           "request": {
             "method": "POST",
             "header": [
@@ -2595,7 +2595,7 @@
           }
         },
         {
-          "name": "[PROPOSED - PENDING APPROVAL] Get own centre membership history",
+          "name": "Get own centre membership history",
           "request": {
             "method": "GET",
             "header": [],

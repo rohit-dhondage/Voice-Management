@@ -106,6 +106,8 @@ All `4xx` and `5xx` error responses use `Content-Type: application/problem+json`
 | `SEVA_SLOT_FULL` | `409` | Daily capacity reached for selected Seva |
 | `ALREADY_BOOKED` | `409` | Devotee already booked this Seva on this date |
 | `CENTRE_FREQUENCY_LIMIT_REACHED` | `409` | Centre weekly frequency limit reached for Seva |
+| `WEEK_NOT_OPEN` | `409` | Booking for the selected Seva week has not opened yet (opens Saturday `00:00:00` IST) |
+| `USER_ON_BREAK` | `409` | Devotee is currently `On Break` and must turn it off before booking |
 | `CAPACITY_BELOW_BOOKED` | `409` | New `capacityPerDay` is below already-booked count on an upcoming date |
 | `ACTIVE_FUTURE_SEVAS_EXIST` | `409` | Cannot turn `On Break` while holding unreplaced future Sevas |
 | `RATE_LIMIT_EXCEEDED` | `429` | OTP resend cooldown active (see `Retry-After` header) |

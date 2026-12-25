@@ -56,7 +56,7 @@ tags:
   - name: Notifications
     description: In-app notifications and FCM device token management
   - name: Centre Transfer (Proposed)
-    description: "[PROPOSED - PENDING APPROVAL] Centre transfer request and approval workflow"
+    description: "Centre transfer request and approval workflow"
 
 paths:
   # ============================================================================
@@ -338,7 +338,7 @@ paths:
     post:
       tags:
         - Registration
-      summary: "[PROPOSED - PENDING APPROVAL] Submit preacher onboarding"
+      summary: "Submit preacher onboarding"
       description: |
         Proposed endpoint for preacher onboarding following previously selected Option A.
       security: []
@@ -366,7 +366,7 @@ paths:
     get:
       tags:
         - Registration
-      summary: "[PROPOSED - PENDING APPROVAL] Get registration decision history"
+      summary: "Get registration decision history"
       description: |
         Proposed endpoint to retrieve audit history of registration submissions and preacher decisions.
         Accessible to authorised preachers of the centre or the applicant.
@@ -841,7 +841,7 @@ paths:
     get:
       tags:
         - Counsellor
-      summary: "[PROPOSED - PENDING APPROVAL] Get pending counsellor change requests for review"
+      summary: "Get pending counsellor change requests for review"
       description: |
         Proposed endpoint for the current counsellor to view pending counsellor change requests assigned to them.
       parameters:
@@ -1479,7 +1479,7 @@ paths:
       description: |
         First-come, first-served atomic booking for an eligible ACTIVE_RESIDENT devotee (not active IM, not On Break).
         Creates the assignment immediately with no IM approval required; notifies the IM in-app.
-        Returns 409 Conflict with code SEVA_FULL, ALREADY_BOOKED, FREQUENCY_LIMIT_REACHED, or DATE_NOT_BOOKABLE on rule violations.
+        Returns 409 Conflict with code SEVA_SLOT_FULL, ALREADY_BOOKED, CENTRE_FREQUENCY_LIMIT_REACHED, WEEK_NOT_OPEN, or USER_ON_BREAK on rule violations.
       requestBody:
         required: true
         content:
@@ -1603,7 +1603,7 @@ paths:
     get:
       tags:
         - Seva
-      summary: "[PROPOSED - PENDING APPROVAL] Get Seva assignment workflow history"
+      summary: "Get Seva assignment workflow history"
       description: Proposed endpoint to view assignment updates, replacement requests, completion reports, and IM verification history.
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
@@ -2184,7 +2184,7 @@ paths:
     get:
       tags:
         - Preacher
-      summary: "[PROPOSED - PENDING APPROVAL] View pending preacher onboarding requests"
+      summary: "View pending preacher onboarding requests"
       description: |
         Proposed endpoint for reviewing preacher onboarding requests under Option A.
       parameters:
@@ -2208,7 +2208,7 @@ paths:
     post:
       tags:
         - Preacher
-      summary: "[PROPOSED - PENDING APPROVAL] Decide a preacher onboarding request"
+      summary: "Decide a preacher onboarding request"
       description: |
         Proposed endpoint for approving or rejecting preacher onboarding under Option A.
       parameters:
@@ -2805,7 +2805,7 @@ paths:
     get:
       tags:
         - IM
-      summary: "[PROPOSED - PENDING APPROVAL] Get current active IM appointment for a centre"
+      summary: "Get current active IM appointment for a centre"
       description: |
         Proposed endpoint to look up the current active IM appointment.
       parameters:
@@ -2834,7 +2834,7 @@ paths:
     get:
       tags:
         - IM
-      summary: "[PROPOSED - PENDING APPROVAL] Get IM appointment history"
+      summary: "Get IM appointment history"
       description: |
         Proposed endpoint to view historical IM appointments. Historical appointment records must be preserved.
       parameters:
@@ -2863,7 +2863,7 @@ paths:
     post:
       tags:
         - IM
-      summary: "[PROPOSED - PENDING APPROVAL] Appoint an IM for a centre"
+      summary: "Appoint an IM for a centre"
       description: |
         Proposed endpoint to appoint an IM.
         Rules:
@@ -2898,7 +2898,7 @@ paths:
     post:
       tags:
         - IM
-      summary: "[PROPOSED - PENDING APPROVAL] Formally terminate an active IM appointment"
+      summary: "Formally terminate an active IM appointment"
       description: |
         Proposed endpoint to formally end an outgoing IM appointment before a new IM takes over.
         Preserves historical appointment data.
@@ -3066,7 +3066,7 @@ paths:
     post:
       tags:
         - Centre Transfer (Proposed)
-      summary: "[PROPOSED - PENDING APPROVAL] Submit a centre transfer request"
+      summary: "Submit a centre transfer request"
       description: |
         Proposed endpoint to request a centre transfer and record the destination centre.
         User's centre is updated only after the approved workflow completes, preserving centre history.
@@ -3096,7 +3096,7 @@ paths:
     get:
       tags:
         - Centre Transfer (Proposed)
-      summary: "[PROPOSED - PENDING APPROVAL] Get own centre transfer requests"
+      summary: "Get own centre transfer requests"
       description: Proposed endpoint to list centre transfer requests for the authenticated user.
       parameters:
         - $ref: '#/components/parameters/PageParam'
@@ -3117,7 +3117,7 @@ paths:
     get:
       tags:
         - Centre Transfer (Proposed)
-      summary: "[PROPOSED - PENDING APPROVAL] View pending centre transfer requests"
+      summary: "View pending centre transfer requests"
       description: |
         Proposed endpoint for authorised approvers to view pending centre transfer requests.
       parameters:
@@ -3141,7 +3141,7 @@ paths:
     post:
       tags:
         - Centre Transfer (Proposed)
-      summary: "[PROPOSED - PENDING APPROVAL] Approve or reject a centre transfer request"
+      summary: "Approve or reject a centre transfer request"
       description: |
         Proposed endpoint for centre transfer approval/rejection decisions.
         Rejection requires a reason.
@@ -3177,7 +3177,7 @@ paths:
     get:
       tags:
         - Centre Transfer (Proposed)
-      summary: "[PROPOSED - PENDING APPROVAL] Get own centre membership history"
+      summary: "Get own centre membership history"
       description: Proposed endpoint to retrieve historical centre memberships and transfers for the authenticated user.
       responses:
         '200':

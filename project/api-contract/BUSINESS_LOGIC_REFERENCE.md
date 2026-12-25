@@ -6,7 +6,7 @@
 
 
 ## 1. Architecture & API Standards
-- **Stack:** Java 21, Spring Boot 3.5.x, PostgreSQL, Spring Data JPA/Hibernate, Flyway, Spring Security (JWT Bearer), Firebase Cloud Messaging (FCM), Flutter + Riverpod frontend.
+- **Stack:** Java 21, Spring Boot 3.5.x, PostgreSQL, Spring Data JPA/Hibernate (`ddl-auto=update`), Spring Security (JWT Bearer), Firebase Cloud Messaging (FCM), Flutter + Riverpod frontend.
 - **Package Structure (`com.sadhana`):** `config`, `common/{response,exception,util}`, `security`, `auth/{controller,service,repository,entity,dto}`, `user/{controller,service,repository,entity,dto}`, `centre`, `group`, `registration`, `counsellor` *(to add)*, `sadhana`, `leaderboard`, `seva`, `preacher`, `im`, `notification`.
 - **API Conventions:** Base path `/api/v1`, `camelCase` JSON, `UUID` internal IDs, `YYYY-MM-DD` dates, ISO 8601 UTC timestamps, `page` (`0`) & `size` (`20`, max `100`).
 - **Response Wrappers:**
@@ -64,8 +64,8 @@
 - **Weekly Cycle & Permanent Locking (IST / `Asia/Kolkata`):**
   - Week runs **Monday to Sunday**.
   - Entries close at end of **Sunday**.
-  - Correction & review window remains open until **Monday, 11:59 PM IST**.
-  - **At Monday, 11:59 PM IST**, weekly scores become **permanently locked**.
+  - Correction & review window remains open until **Tuesday `00:00:00` IST exclusive**.
+  - **At Tuesday `00:00:00` IST exclusive**, weekly scores become **permanently locked**.
   - **No devotee, counsellor, or administrator** can edit a locked score or reopen a locked week. **No API endpoint or admin override** may exist to modify/reopen locked scores.
   - Every pre-lock correction retains immutable audit history: `originalEntry`, `correctedEntry`, `reason`, `modifiedBy`, `timestamp`.
 - **Daily Card-Filling Marks & Late Entries:**
@@ -121,5 +121,4 @@
 - **Sadhana Scoring Spec (v0.4.0):** Final weekly score = `(Body % + Soul % + Studies & Cleanliness %) / 3`. Partial entries disallowed (explicit `notDoneValue` required). Checkpoint slabs (`upToAndIncluding`). `COLLEGE_CLASS_BUNKS`/`SLEEPS` removed. `Skill Learning` in `MINUTES`. `Yudhishtir` has no `STUDY_HOURS` (max `115` vs `170`). Tuesday `00:00:00` IST exclusive lock (locked weeks reject both new entries and edits); late entries & pre-lock backfills count toward streaks; `GET /sadhana/me/stats`.
 - **Preacher & IM Controls (v0.4.0):** First preacher of a new centre approved by developer, subsequent preachers by that centre's first preacher; preacher suspend/reactivate devotees; direct residence status update (`PUT /preacher/devotees/{id}/residence-status`); IM resignation (`POST /im/appointments/resign`); new IM keeps existing booked Sevas.
 - **Leaderboards:** `PERCENTAGE` (default) & `CONSISTENCY` (`metricType`), 2-decimal rounding, rank on rounded value, devotees Top 5 + own rank, preachers full scope (`GET /preacher/devotees` deduplicated).
-- **Auth, Config & Photos:** `GET /app/config`, `PUT /users/me/notification-settings` (daily 9 PM Sadhana reminder toggle), `Retry-After` on `429`, `15`-min single-use `verificationToken`, multi-device sessions, limited token for pending/rejected users (status/resubmit/logout), and backend multipart photo upload (`POST /users/me/profile-photo`, max 5 MB JPEG/PNG/WebP).
-- **Remaining Minor Confirmations (v0.4.0):** Prasadam Area capacity (`1` vs `2`), Skill Learning target minutes, Yudhishtir max `115` & study targets (`13`/`30`/`30`), mid-week promotion weekly target rule, and rejected-after-week-end Seva count recalculation.
+- **Auth, Config & Photos:** `GET /app/config`, `PUT /users/me/notification-settings` (daily 9 PM Sadhana reminder toggle), `Retry-After` on `429`, `15`-min single-use `verificationToken`, multi-device sessions, limited token for pending/rejected users (status/resubmit/logout/`GET /users/me`), and backend multipart photo upload (`POST /users/me/profile-photo`, max 5 MB JPEG/PNG/WebP).
