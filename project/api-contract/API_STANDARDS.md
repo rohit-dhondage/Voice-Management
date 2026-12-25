@@ -1,8 +1,8 @@
 # VOICE Sadhana Tracker & Seva Management — API Standards
 
-**Contract Version:** `0.2.0` (Working Draft)  
+**Contract Version:** `0.4.0` (Finalized)  
 **OpenAPI Target:** `3.0.3` ([openapi.yaml](./openapi.yaml))  
-**Backend:** Java 21 / Spring Boot 3.5.x / PostgreSQL / Flyway  
+**Backend:** Java 21 / Spring Boot 3.5.x / PostgreSQL / Hibernate  
 **Frontend:** Flutter / Dart  
 
 ---
@@ -94,6 +94,23 @@ All `4xx` and `5xx` error responses use `Content-Type: application/problem+json`
 | `429` | Rate limit exceeded (e.g. OTP requests/verification) |
 | `500` | Unexpected internal server error |
 
+### 3.5 Canonical Error Codes
+| Code | HTTP | Meaning |
+|---|---|---|
+| `VALIDATION_ERROR` | `400` | Request body or query parameter validation failed |
+| `PARTIAL_ENTRY_NOT_ALLOWED` | `400` | Sadhana daily entry is missing one or more required activities |
+| `UNAUTHORIZED` / `INVALID_OTP` | `401` | Missing/expired/invalid JWT, refresh token, or OTP |
+| `FORBIDDEN` | `403` | Caller lacks role, centre, or ownership permission |
+| `RESOURCE_NOT_FOUND` | `404` | Target entity does not exist |
+| `WEEK_PERMANENTLY_LOCKED` | `409` | Sadhana week is past Tuesday `00:00:00` IST exclusive |
+| `SEVA_SLOT_FULL` | `409` | Daily capacity reached for selected Seva |
+| `ALREADY_BOOKED` | `409` | Devotee already booked this Seva on this date |
+| `CENTRE_FREQUENCY_LIMIT_REACHED` | `409` | Centre weekly frequency limit reached for Seva |
+| `CAPACITY_BELOW_BOOKED` | `409` | New `capacityPerDay` is below already-booked count on an upcoming date |
+| `ACTIVE_FUTURE_SEVAS_EXIST` | `409` | Cannot turn `On Break` while holding unreplaced future Sevas |
+| `RATE_LIMIT_EXCEEDED` | `429` | OTP resend cooldown active (see `Retry-After` header) |
+| `INTERNAL_ERROR` | `500` | Unexpected server error |
+
 ---
 
 ## 4. Security & Data Integrity Rules
@@ -114,5 +131,4 @@ All `4xx` and `5xx` error responses use `Content-Type: application/problem+json`
 - Controllers handle HTTP mapping and Bean Validation (`@Valid`) only; business logic belongs in `@Service` classes.
 - Use `@RestControllerAdvice` to map exceptions to `ProblemDetail` (`application/problem+json`).
 - Use `@Transactional` for multi-step state transitions and audit logging.
-- Manage all schema changes via Flyway migrations and store timestamps in UTC.
- t
+- Manage all schema changes via Hibernate (`ddl-auto=update`) and store timestamps in UTC.

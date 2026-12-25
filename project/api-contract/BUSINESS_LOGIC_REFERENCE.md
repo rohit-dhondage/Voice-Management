@@ -86,10 +86,10 @@
     - `Morning Class` (`ENUM`, weekly max 35): `ON_TIME` (5), `LATE` (2), `ABSENT` (0).
     - `Shikshashtakam Reporting` (`ENUM`, weekly max 35): `ON_TIME` (5), `LATE` (0), `ABSENT` (-5).
   - **STUDIES & CLEANLINESS:**
-    - `Study / Working Hours` (`DECIMAL` hrs, weekly max 55): 5-hr common study target per SRS 9.8; -5 marks per hour short from 55; college class bunks (-10 each) and sleeps (-5 each) deducted. Kept separately visible from cleanliness.
+    - `Study / Working Hours` (`DECIMAL` hrs, weekly max 55): Nakula `13` hrs/wk, Arjuna `30` hrs/wk, Bhima `30` hrs/wk; omitted for Yudhishtir (Studies & Cleanliness max `115` vs `170` for other groups). Kept separately visible from cleanliness.
     - `Cleanliness` (`BOOLEAN`, weekly max 35: Fresh Dhoti Kurta in MP, bathing if slept > 1 hr).
     - `Cleaning Allotted Area` (`BOOLEAN`, weekly max 35).
-    - `Skill Learning` (weekly max 10).
+    - `Skill Learning` (`INTEGER` mins, weekly max 10, target `600` mins/week across all groups).
     - `Filling Sadhana Card` (auto-calculated by backend, weekly max 35).
 
 ---
@@ -97,20 +97,20 @@
 ## 7. Leaderboards (Confirmed Rules `BR-001`–`BR-020`)
 - **10 Views:** 4 group-wise weekly + 4 group-wise monthly (`Nakula`, `Arjuna`, `Bhima`, `Yudhishtir`) + 1 combined weekly + 1 combined monthly.
 - **Metrics (SRS 10):** Sadhana Percentage (`Actual / Max * 100`, normalised across groups for combined) and Sadhana Consistency (`Days filled / Eligible days * 100`, late submissions count).
-- **Monthly Calculation (Option A):** `sum(Locked Weekly Final Scores in Calendar Month) / count(Eligible Locked Weeks)`. Missing weeks excluded (not 0); devotees with 0 locked weeks in a month receive no artificial 0; current incomplete week excluded. Mid-month group promotions apply respective group rules per date.
+- **Monthly Calculation (Option A):** `sum(Locked Weekly Final Scores in Calendar Month) / count(Eligible Locked Weeks)`. Missing weeks excluded (not 0); devotees with 0 locked weeks in a month receive no artificial 0; current incomplete week excluded. Mid-month group promotions apply start-of-week group for weekly-total targets and per-date group for daily slabs.
 - **Display & Ranking:**
   - Fields: `rank`, `devoteeName`, `uniqueId`, `group`, `score`.
   - **Top 5 by default** (if a tie crosses rank 5, include all tied devotees sharing that rank).
   - **Competition Ranking (`1, 2, 2, 4, 5`):** Equal scores share the exact same rank; `uniqueId` may be used as stable secondary display order without changing rank.
-  - **Automatic Updates:** Recalculated automatically when weekly scores permanently lock at Monday 11:59 PM IST.
+  - **Automatic Updates:** Recalculated automatically when weekly scores permanently lock at Tuesday `00:00:00` IST exclusive.
 
 ---
 
-## 8. Seva Management & IM Lifecycle
-- **Weekly Cycle & Requirements:** Monday–Sunday roster. Configurable weekly minimums: `Nakula` = 3, `Arjuna` = 4, `Bhima` = 4, `Yudhishtir` = 4.
-- **Named Sevas (from SRS):** `Prasadam Hall Area` (cap 2), `Corridor Area` (cap 2, max 2/wk), `Temple Hall` (cap 1), `Outside Area` (cap 1, max 2/wk, all groups), `Basin Cleaning` (all groups), `Vegetables Purchasing` (max 1/wk), `Morning Offering`, `Noon Offering`, `Evening Offering`. Frequency limits are manual IM guidance, not hard blocks.
-- **Requests & Allocation:** Active residents reminded Sat–Sun. Pending requests editable/withdrawable with edit history. IM has final allocation authority (override FCFS, assign non-requesters, assign alternatives → `ALTERNATIVE_SEVA_ASSIGNED`, publish partially filled roster). Confirmed assignments require a separate change request (original stays confirmed while pending).
-- **Completion & Verification:** Simple confirmation (no photo). Deadline: end of Sunday (`NOT_REPORTED` afterward; late reporting allowed). 7 statuses: `NOT_REPORTED`, `AWAITING_VERIFICATION`, `VERIFIED`, `REJECTED`, `LATE_AWAITING_VERIFICATION`, `LATE_VERIFIED`, `LATE_REJECTED`. Only `VERIFIED` / `LATE_VERIFIED` count officially. IM rejection requires a **mandatory reason**; devotee can resubmit; history preserved.
+## 8. Seva Management & IM Lifecycle (v2)
+- **Weekly Cycle & Requirements:** Monday–Sunday roster (opens Saturday `00:00:00` IST). Configurable weekly minimums: `Nakula` = 3, `Arjuna` = 4, `Bhima` = 4, `Yudhishtir` = 4.
+- **10 Default Sevas (v0.4.0):** `Altar Cleaning` (cap 1), `Morning Offering` (cap 1), `Noon Offering` (cap 1), `Evening Offering` (cap 1), `Deity Plate` (cap 1), `Temple Hall Morning` (cap 1), `Prasadam Area Cleaning` (cap 2), `Basin Cleaning` (cap 1), `Outside Area` (cap 1, centre-wide max 2/wk), `Vegetables Purchasing` (cap 1, centre-wide max 1/wk).
+- **Direct Booking & Replacement (Seva v2):** Active residents book open slots FCFS (`POST /seva/bookings`) and can transfer assignments via devotee-to-devotee replacement. IM can release assignments (`RELEASED`), create custom Sevas, and edit future daily capacity (`PATCH /im/seva/catalogue/{id}`).
+- **Completion & Verification:** Simple confirmation (no photo). Deadline: end of Sunday (`NOT_REPORTED` afterward; late reporting allowed). Merged statuses: `ASSIGNED`, `NOT_REPORTED`, `AWAITING_VERIFICATION`, `VERIFIED`, `REJECTED`, `LATE_AWAITING_VERIFICATION`, `LATE_VERIFIED`, `LATE_REJECTED`, `RELEASED`. Late reports awaiting verification count toward weekly minimum; if rejected after week end, weekly count recalculates and devotee is notified. IM rejection requires a **mandatory reason**.
 - **Real-Time Offering Notifications:** `Morning Offering` (`5:00 AM–10:00 AM`), `Noon Offering` (`11:00 AM–3:00 PM`), `Evening Offering` (`5:00 PM–9:00 PM`) — sent immediately to all `ACTIVE_RESIDENT` users of the centre upon completion reporting (independent of IM verification).
 - **IM Designation:** Devotee account only (**never** a preacher). Exempt from all Sevas. Any authorised preacher can approve an IM appointment. Outgoing IM appointment must formally end before a new IM takes over; no two active IMs per centre simultaneously.
 

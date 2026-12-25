@@ -242,7 +242,6 @@ paths:
         Submits a new devotee registration for approval by an authorised preacher of the selected centre.
         Public endpoint (requires short-lived verificationToken from OTP verification).
         Backend enforces that clients cannot assign privileged roles, IM status, or preacher status.
-        TODO: Specify all registration fields, residence-status values, and verification-token lifecycle.
       security: []
       requestBody:
         required: true
@@ -342,7 +341,6 @@ paths:
       summary: "[PROPOSED - PENDING APPROVAL] Submit preacher onboarding"
       description: |
         Proposed endpoint for preacher onboarding following previously selected Option A.
-        TODO: Retrieve Option A onboarding fields and approval workflow from prior project decisions; do not invent details.
       security: []
       requestBody:
         required: true
@@ -526,7 +524,7 @@ paths:
       summary: Upload profile photo
       description: |
         Uploads a profile photo (JPEG, PNG, or WebP, max 5 MB) and returns the stored URL.
-        Authenticated users use Bearer JWT; during registration, callers pass the single-use verificationToken via X-Verification-Token header.
+        Authenticated users use Bearer JWT; during registration, callers pass the single-use verificationToken via X-Verification-Token header (validated without consuming it, so POST /registrations/devotees can consume it afterward).
       security:
         - bearerAuth: []
         - {}
@@ -1006,8 +1004,8 @@ paths:
         - Sadhana
       summary: Correct a Sadhana entry
       description: |
-        Corrects an existing Sadhana entry belonging to the authenticated devotee before the weekly lock deadline (Monday 11:59 PM IST).
-        After Monday 11:59 PM IST, the weekly score is permanently locked and cannot be modified by devotees, counsellors, or administrators (returns 409 Conflict).
+        Corrects an existing Sadhana entry belonging to the authenticated devotee before the weekly lock deadline (Tuesday 00:00:00 IST exclusive).
+        After Tuesday 00:00:00 IST exclusive, the weekly score is permanently locked and cannot be modified by devotees, counsellors, or administrators (returns 409 Conflict).
         Backend recalculates activity scores, preserves original submission timestamp and original card-filling marks (5 marks for same-day/following-day, 0 for late), records immutable correction audit history (originalEntry, correctedEntry, reason, modifiedBy, timestamp), and prevents modifying another devotee's entry.
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
@@ -2189,7 +2187,6 @@ paths:
       summary: "[PROPOSED - PENDING APPROVAL] View pending preacher onboarding requests"
       description: |
         Proposed endpoint for reviewing preacher onboarding requests under Option A.
-        TODO: Confirm Option A approval authority and workflow.
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -2214,7 +2211,6 @@ paths:
       summary: "[PROPOSED - PENDING APPROVAL] Decide a preacher onboarding request"
       description: |
         Proposed endpoint for approving or rejecting preacher onboarding under Option A.
-        TODO: Confirm Option A approval authority and workflow.
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -2812,7 +2808,6 @@ paths:
       summary: "[PROPOSED - PENDING APPROVAL] Get current active IM appointment for a centre"
       description: |
         Proposed endpoint to look up the current active IM appointment.
-        TODO: Finalise appointment creation authority and lookup permissions.
       parameters:
         - name: centreId
           in: query
@@ -2842,7 +2837,6 @@ paths:
       summary: "[PROPOSED - PENDING APPROVAL] Get IM appointment history"
       description: |
         Proposed endpoint to view historical IM appointments. Historical appointment records must be preserved.
-        TODO: Finalise appointment viewing authority.
       parameters:
         - name: centreId
           in: query
@@ -2908,7 +2902,6 @@ paths:
       description: |
         Proposed endpoint to formally end an outgoing IM appointment before a new IM takes over.
         Preserves historical appointment data.
-        TODO: Finalise appointment termination authority and rules.
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -3077,7 +3070,6 @@ paths:
       description: |
         Proposed endpoint to request a centre transfer and record the destination centre.
         User's centre is updated only after the approved workflow completes, preserving centre history.
-        TODO: Confirm who initiates, approves, or rejects each centre transfer stage.
       requestBody:
         required: true
         content:
@@ -3128,7 +3120,6 @@ paths:
       summary: "[PROPOSED - PENDING APPROVAL] View pending centre transfer requests"
       description: |
         Proposed endpoint for authorised approvers to view pending centre transfer requests.
-        TODO: Confirm exact approver roles and stage visibility.
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -3154,7 +3145,6 @@ paths:
       description: |
         Proposed endpoint for centre transfer approval/rejection decisions.
         Rejection requires a reason.
-        TODO: Confirm exact multi-stage approval workflow before implementation.
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -3668,10 +3658,10 @@ components:
 
     PreacherOnboardingRequest:
       type: object
-      description: "TODO: Populate exact fields for Preacher Onboarding Option A."
+      description: Preacher onboarding submission payload (first preacher of a new centre approved by developer; subsequent preachers approved by that centre's first preacher).
       required:
+        - verificationToken
         - fullName
-        - email
         - centreId
       properties:
         verificationToken:
@@ -3681,6 +3671,7 @@ components:
         email:
           type: string
           format: email
+          nullable: true
         centreId:
           $ref: '#/components/schemas/Uuid'
 
@@ -5082,7 +5073,7 @@ components:
 
     ImAppointmentCreateRequest:
       type: object
-      description: "TODO: Finalise appointment creation authority, fields, and dates."
+      description: Request to appoint an active resident devotee as IM for a centre.
       required:
         - centreId
         - devoteeId
