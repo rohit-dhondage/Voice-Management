@@ -14,15 +14,13 @@
 | **Leaderboards** | Added `metricType` (`PERCENTAGE` default \| `CONSISTENCY`) to all 4 leaderboard endpoints and `GET /leaderboards/me`. |
 | **Preacher Controls** | Added `GET /preacher/devotees` (deduplicated with `relationship`), `groupId`/`search` filters on `/counselees` & `/centre-residents`, `POST /preacher/devotees/{id}/suspend` & `/reactivate`, and `PUT /preacher/devotees/{id}/residence-status` (releasing future Sevas when `NON_RESIDENT`). |
 | **IM Lifecycle & Capacity** | Added `PATCH /im/seva/catalogue/{id}` (edit capacity for future dates, >= assigned count) and `POST /im/appointments/resign`. New IM keeps already-booked Sevas and cannot book new ones. |
-| **Seva Defaults (10 Sevas)** | `Altar Cleaning`, `Morning Offering`, `Noon Offering`, `Evening Offering`, `Deity Plate`, `Temple Hall Morning`, `Prasadam Area Cleaning`, `Basin Cleaning`, `Outside Area`, `Vegetables Purchasing`. Centre-wide limits: `Outside Area` (2/wk), `Vegetables Purchasing` (1/wk). |
+| **Seva Defaults (10 Sevas)** | `Altar Cleaning` (1), `Morning Offering` (1), `Noon Offering` (1), `Evening Offering` (1), `Deity Plate` (1), `Temple Hall Morning` (1), `Prasadam Area Cleaning` (2), `Basin Cleaning` (1), `Outside Area` (1, 2/wk), `Vegetables Purchasing` (1, 1/wk). Late reports awaiting verification count toward weekly minimum; if rejected after week end, weekly count recalculates and devotee is notified. |
+| **Mid-Week Promotion & Preacher Governance** | Mid-week group promotion: weekly-total targets use the start-of-week group, while daily slabs use each date's group. First-preacher approval role can be transferred; developer creates new centre records. |
 
 ---
 
-## 2. Minor Open Items to Confirm (from 22 Dec Doc §4 & §8.5)
-1. **Prasadam Area Cleaning** default daily capacity (`1` or `2`).
-2. **Mid-week group promotion:** confirm scoring the whole week with the start-of-week group for weekly-total targets while daily slabs use the group on each date.
-3. **Reported-but-rejected Seva at week end (§4):** confirm recalculating weekly count and notifying the devotee if IM later rejects; confirm late reports awaiting verification count as done.
-4. **First preacher role:** confirm if the first-preacher approval role can be transferred and whether developer creates new centre records.
+## 2. Minor Open Items to Confirm
+All v0.4.0 open items have been confirmed and finalised (0 open items remaining).
 
 ---
 
