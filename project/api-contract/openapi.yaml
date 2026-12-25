@@ -342,9 +342,7 @@ paths:
       summary: "[PROPOSED - PENDING APPROVAL] Submit preacher onboarding"
       description: |
         Proposed endpoint for preacher onboarding following previously selected Option A.
-        x-proposed: true
         TODO: Retrieve Option A onboarding fields and approval workflow from prior project decisions; do not invent details.
-      x-proposed: true
       security: []
       requestBody:
         required: true
@@ -374,7 +372,6 @@ paths:
       description: |
         Proposed endpoint to retrieve audit history of registration submissions and preacher decisions.
         Accessible to authorised preachers of the centre or the applicant.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       responses:
@@ -575,7 +572,6 @@ paths:
         Self-service toggle for Seva break (separate from counsellor-approved TEMPORARILY_INACTIVE).
         Blocked (409) while the devotee holds booked Sevas from today onward not covered by an accepted replacement.
         While On Break, Sadhana tracking and leaderboard eligibility continue normally.
-      x-proposed: true
       requestBody:
         required: true
         content:
@@ -604,7 +600,6 @@ paths:
         - Users
       summary: Submit residence status change request
       description: Devotee requests a change in residence status (ACTIVE_RESIDENT, NON_RESIDENT, TEMPORARILY_INACTIVE). Only current assigned counsellor can approve or reject.
-      x-proposed: true
       requestBody:
         required: true
         content:
@@ -635,7 +630,6 @@ paths:
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
-      x-proposed: true
       responses:
         '200':
           description: Residence status change requests retrieved
@@ -654,7 +648,6 @@ paths:
         - Users
       summary: Withdraw own pending residence status change request
       description: Allows the requesting devotee to withdraw a pending residence status change request.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       responses:
@@ -853,7 +846,6 @@ paths:
       summary: "[PROPOSED - PENDING APPROVAL] Get pending counsellor change requests for review"
       description: |
         Proposed endpoint for the current counsellor to view pending counsellor change requests assigned to them.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -877,7 +869,6 @@ paths:
         - Counsellor
       summary: Withdraw own pending counsellor change request
       description: Allows the requesting devotee to withdraw a pending counsellor change request.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       responses:
@@ -1435,7 +1426,6 @@ paths:
       description: |
         Returns the week status (UPCOMING, REQUESTS_OPEN, ONGOING, LOCKED) and exact UTC open/lock timestamps evaluated in IST.
         Next week opens every Saturday at 00:00:00 IST. Weeks crossing a month boundary belong to the month of their Monday weekStartDate.
-      x-proposed: true
       parameters:
         - name: weekStartDate
           in: path
@@ -1463,7 +1453,6 @@ paths:
       summary: Get Seva availability for a date
       description: |
         Returns all active and custom sevas for the given date with capacity, assigned devotee names, vacant count, whether the caller already holds it, and bookable flag with reason code if not bookable.
-      x-proposed: true
       parameters:
         - name: date
           in: query
@@ -1493,7 +1482,6 @@ paths:
         First-come, first-served atomic booking for an eligible ACTIVE_RESIDENT devotee (not active IM, not On Break).
         Creates the assignment immediately with no IM approval required; notifies the IM in-app.
         Returns 409 Conflict with code SEVA_FULL, ALREADY_BOOKED, FREQUENCY_LIMIT_REACHED, or DATE_NOT_BOOKABLE on rule violations.
-      x-proposed: true
       requestBody:
         required: true
         content:
@@ -1526,7 +1514,6 @@ paths:
       description: |
         Returns required weekly minimum, booked count, awaiting verification count, verified count, and remaining count.
         Reported Sevas (including AWAITING_VERIFICATION) count toward the weekly minimum; breaks covering >= 4 days of the week pause the minimum.
-      x-proposed: true
       parameters:
         - name: weekStartDate
           in: query
@@ -1620,7 +1607,6 @@ paths:
         - Seva
       summary: "[PROPOSED - PENDING APPROVAL] Get Seva assignment workflow history"
       description: Proposed endpoint to view assignment updates, replacement requests, completion reports, and IM verification history.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       responses:
@@ -1645,7 +1631,6 @@ paths:
         - Seva
       summary: Get eligible devotees for Seva replacement
       description: Returns all ACTIVE_RESIDENT devotees of the same centre (excluding IM, On Break, and sender).
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       responses:
@@ -1672,7 +1657,6 @@ paths:
       description: |
         Sends replacement requests to selected recipients. First to accept takes the Seva and closes other pending requests.
         Expires at the end of the seva's day (IST). Notifies IM at every step (FCM + in-app).
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -1706,7 +1690,6 @@ paths:
       tags:
         - Seva
       summary: Get incoming Seva replacement requests
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -1727,7 +1710,6 @@ paths:
       tags:
         - Seva
       summary: Get outgoing Seva replacement requests
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -1749,7 +1731,6 @@ paths:
         - Seva
       summary: Accept or reject a Seva replacement request
       description: Recipient accepts (APPROVE) or rejects (REJECT). First acceptance transfers the assignment and closes sibling requests; refuses conflicts (e.g. already booked or frequency limit).
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -1783,7 +1764,6 @@ paths:
       tags:
         - Seva
       summary: Cancel an outgoing Seva replacement request
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       responses:
@@ -2210,7 +2190,6 @@ paths:
       description: |
         Proposed endpoint for reviewing preacher onboarding requests under Option A.
         TODO: Confirm Option A approval authority and workflow.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -2236,7 +2215,6 @@ paths:
       description: |
         Proposed endpoint for approving or rejecting preacher onboarding under Option A.
         TODO: Confirm Option A approval authority and workflow.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -2273,7 +2251,6 @@ paths:
       description: |
         Returns week-by-week Sadhana history (weekly totals and daily entries) for an assigned counselee or active resident of the preacher's own centre.
         Strictly read-only (SRS 3.2).
-      x-proposed: true
       parameters:
         - name: devoteeId
           in: path
@@ -2316,7 +2293,6 @@ paths:
         - Preacher
       summary: View a devotee's Seva history (read-only)
       description: Returns Seva assignments with combined status for an assigned counselee or active resident of the preacher's own centre. Strictly read-only.
-      x-proposed: true
       parameters:
         - name: devoteeId
           in: path
@@ -2359,7 +2335,6 @@ paths:
         - Preacher
       summary: Promote an assigned counselee to another Sadhana group
       description: Direct counsellor action to promote a devotee between Nakula, Arjuna, Bhima, and Yudhishtir. Preserves historical scores under previous group rules.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -2391,7 +2366,6 @@ paths:
       tags:
         - Preacher
       summary: View pending residence status change requests for assigned counselees
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -2415,7 +2389,6 @@ paths:
         - Preacher
       summary: Decide a residence status change request
       description: Only the devotee's current assigned counsellor can approve or reject. Rejection requires a reason.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -2475,7 +2448,6 @@ paths:
         - IM
       summary: View IM Seva day table
       description: Returns each Seva for the specified date with its assigned devotees or Vacant status. Supports current week and previous weeks (view-only).
-      x-proposed: true
       parameters:
         - name: date
           in: query
@@ -2571,7 +2543,6 @@ paths:
         - IM
       summary: Lookup devotees for Seva assignment
       description: Lists active residents of the centre with weekly Seva progress, group, and On Break status; supports filtering by needsSeva.
-      x-proposed: true
       parameters:
         - name: date
           in: query
@@ -2609,7 +2580,6 @@ paths:
       tags:
         - IM
       summary: End a devotee's On Break status
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       responses:
@@ -2634,7 +2604,6 @@ paths:
         - IM
       summary: Create a custom Seva for a week
       description: Creates a temporary custom Seva (name, dates[], capacity) for all four groups with no offering window or frequency limit.
-      x-proposed: true
       requestBody:
         required: true
         content:
@@ -2662,7 +2631,6 @@ paths:
       tags:
         - IM
       summary: Edit or close a custom Seva
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -2845,7 +2813,6 @@ paths:
       description: |
         Proposed endpoint to look up the current active IM appointment.
         TODO: Finalise appointment creation authority and lookup permissions.
-      x-proposed: true
       parameters:
         - name: centreId
           in: query
@@ -2876,7 +2843,6 @@ paths:
       description: |
         Proposed endpoint to view historical IM appointments. Historical appointment records must be preserved.
         TODO: Finalise appointment viewing authority.
-      x-proposed: true
       parameters:
         - name: centreId
           in: query
@@ -2910,7 +2876,6 @@ paths:
         - Candidate must be a devotee account, never a preacher account.
         - Any authorised preacher can approve an IM appointment.
         - Outgoing IM appointment must formally end before a new IM takes over; backend prevents overlapping active appointments for the same centre.
-      x-proposed: true
       requestBody:
         required: true
         content:
@@ -2944,7 +2909,6 @@ paths:
         Proposed endpoint to formally end an outgoing IM appointment before a new IM takes over.
         Preserves historical appointment data.
         TODO: Finalise appointment termination authority and rules.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -3114,7 +3078,6 @@ paths:
         Proposed endpoint to request a centre transfer and record the destination centre.
         User's centre is updated only after the approved workflow completes, preserving centre history.
         TODO: Confirm who initiates, approves, or rejects each centre transfer stage.
-      x-proposed: true
       requestBody:
         required: true
         content:
@@ -3143,7 +3106,6 @@ paths:
         - Centre Transfer (Proposed)
       summary: "[PROPOSED - PENDING APPROVAL] Get own centre transfer requests"
       description: Proposed endpoint to list centre transfer requests for the authenticated user.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -3167,7 +3129,6 @@ paths:
       description: |
         Proposed endpoint for authorised approvers to view pending centre transfer requests.
         TODO: Confirm exact approver roles and stage visibility.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -3194,7 +3155,6 @@ paths:
         Proposed endpoint for centre transfer approval/rejection decisions.
         Rejection requires a reason.
         TODO: Confirm exact multi-stage approval workflow before implementation.
-      x-proposed: true
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
@@ -3229,7 +3189,6 @@ paths:
         - Centre Transfer (Proposed)
       summary: "[PROPOSED - PENDING APPROVAL] Get own centre membership history"
       description: Proposed endpoint to retrieve historical centre memberships and transfers for the authenticated user.
-      x-proposed: true
       responses:
         '200':
           description: Centre history retrieved
