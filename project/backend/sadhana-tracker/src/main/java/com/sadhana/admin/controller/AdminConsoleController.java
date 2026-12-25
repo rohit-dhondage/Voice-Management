@@ -35,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -54,8 +55,12 @@ public class AdminConsoleController {
     }
 
     @GetMapping("/centres")
-    public ApiResponse<List<Centre>> listCentres() {
-        return ApiResponse.ok("Centres retrieved", adminConsoleService.listCentres());
+    public ApiResponse<List<Centre>> listCentres(
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
+    ) {
+        return ApiResponse.paginated("Centres retrieved",
+                adminConsoleService.listCentres(PageRequest.of(page, size)));
     }
 
     @PostMapping("/centres")
@@ -89,13 +94,14 @@ public class AdminConsoleController {
     @GetMapping("/requests")
     public ApiResponse<List<AdminRequestItemResponse>> listRequests(
             @RequestParam(required = false) String type,
+            @RequestParam(defaultValue = "PENDING") String status,
             @RequestParam(required = false) UUID centreId,
             @RequestParam(required = false) Integer olderThanDays,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
         return ApiResponse.paginated("Requests retrieved",
-                adminConsoleService.listRequests(type, centreId, olderThanDays, PageRequest.of(page, size)));
+                adminConsoleService.listRequests(type, status, centreId, olderThanDays, PageRequest.of(page, size)));
     }
 
     @GetMapping("/requests/{type}/{id}")
@@ -120,11 +126,14 @@ public class AdminConsoleController {
     @GetMapping("/users")
     public ApiResponse<List<UserProfileResponse>> searchUsers(
             @RequestParam(required = false) String search,
+            @RequestParam(required = false) String role,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) UUID centreId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
         return ApiResponse.paginated("Users retrieved",
-                adminConsoleService.searchUsers(search, PageRequest.of(page, size)));
+                adminConsoleService.searchUsers(search, role, status, centreId, PageRequest.of(page, size)));
     }
 
     @GetMapping("/users/{id}")
@@ -210,11 +219,16 @@ public class AdminConsoleController {
 
     @GetMapping("/audit-logs")
     public ApiResponse<List<AdminAuditLog>> listAuditLogs(
+            @RequestParam(required = false) String actor,
+            @RequestParam(required = false) String action,
+            @RequestParam(required = false) String entityType,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
         return ApiResponse.paginated("Audit logs retrieved",
-                adminConsoleService.listAuditLogs(PageRequest.of(page, size)));
+                adminConsoleService.listAuditLogs(actor, action, entityType, from, to, PageRequest.of(page, size)));
     }
 
     @GetMapping("/dashboard")

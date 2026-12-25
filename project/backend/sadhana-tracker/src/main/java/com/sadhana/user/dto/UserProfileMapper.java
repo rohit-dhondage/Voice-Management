@@ -61,6 +61,7 @@ public class UserProfileMapper {
                 item.getAction(),
                 item.getActorId(),
                 item.getActorName(),
+                item.getActorType(),
                 item.getPreviousValue(),
                 item.getNewValue(),
                 item.getReason(),

@@ -31,9 +31,10 @@ public class AppConfigController {
         var dbCfg = appConfigRepository.findByConfigKey("GLOBAL").orElse(null);
         String minVersion = dbCfg != null ? dbCfg.getMinimumAppVersion() : appConfigProperties.getMinimumAppVersion();
         boolean maintenance = dbCfg != null ? dbCfg.isMaintenanceMode() : appConfigProperties.isMaintenanceMode();
+        String message = dbCfg != null ? dbCfg.getMaintenanceMessage() : null;
         return ApiResponse.ok(
                 "App configuration retrieved",
-                new AppConfigData(Instant.now(), minVersion, maintenance)
+                new AppConfigData(Instant.now(), minVersion, maintenance, message)
         );
     }
 }

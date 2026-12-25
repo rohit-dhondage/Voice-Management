@@ -1,5 +1,6 @@
 package com.sadhana.registration.service;
 
+import com.sadhana.admin.service.AdminAlertService;
 import com.sadhana.auth.entity.OtpPurpose;
 import com.sadhana.auth.service.OtpService;
 import com.sadhana.centre.dto.CentreSummaryResponse;
@@ -54,6 +55,7 @@ public class RegistrationServiceImpl implements RegistrationService {
     private final UserAuditHistoryRepository auditHistoryRepository;
     private final RegistrationMapper registrationMapper;
     private final UserProfileMapper userProfileMapper;
+    private final AdminAlertService adminAlertService;
 
     public RegistrationServiceImpl(
             OtpService otpService,
@@ -63,7 +65,8 @@ public class RegistrationServiceImpl implements RegistrationService {
             RegistrationRequestRepository registrationRepository,
             UserAuditHistoryRepository auditHistoryRepository,
             RegistrationMapper registrationMapper,
-            UserProfileMapper userProfileMapper
+            UserProfileMapper userProfileMapper,
+            AdminAlertService adminAlertService
     ) {
         this.otpService = otpService;
         this.userRepository = userRepository;
@@ -73,6 +76,7 @@ public class RegistrationServiceImpl implements RegistrationService {
         this.auditHistoryRepository = auditHistoryRepository;
         this.registrationMapper = registrationMapper;
         this.userProfileMapper = userProfileMapper;
+        this.adminAlertService = adminAlertService;
     }
 
     @Override
@@ -142,6 +146,12 @@ public class RegistrationServiceImpl implements RegistrationService {
 
         RegistrationRequest regRequest = createRegistrationRecord(savedUser, centre, RegistrationType.PREACHER);
         recordAudit(savedUser, "PREACHER_REGISTRATION_SUBMITTED", null, "PENDING", null);
+        if (centre.getHeadPreacherId() == null) {
+            adminAlertService.alertAllAdmins(
+                    "First Preacher Onboarding Pending",
+                    "New first-preacher application for centre " + centre.getCode()
+                            + " from " + savedUser.getFullName() + " requires Developer approval.");
+        }
 
         return registrationMapper.toStatusResponse(regRequest);
     }
@@ -151,7 +161,7 @@ public class RegistrationServiceImpl implements RegistrationService {
     public RegistrationOptionsResponse getRegistrationOptions() {
         List<CentreSummaryResponse> centres = centreRepository
                 .findByActiveTrueOrderByNameAsc(PageRequest.of(0, 100))
-                .map(c -> new CentreSummaryResponse(c.getId(), c.getName()))
+                .map(c -> new CentreSummaryResponse(c.getId(), c.getName(), c.getHeadPreacherId() != null))
                 .getContent();
 
         List<GroupSummaryResponse> groups = groupRepository.findByActiveTrueOrderByDisplayOrderAsc()

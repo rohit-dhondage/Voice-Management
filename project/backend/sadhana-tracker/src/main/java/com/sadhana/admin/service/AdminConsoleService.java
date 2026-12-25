@@ -18,12 +18,12 @@ import com.sadhana.user.dto.UserProfileResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
-import java.util.List;
+import java.time.Instant;
 import java.util.UUID;
 
 public interface AdminConsoleService {
 
-    List<Centre> listCentres();
+    Page<Centre> listCentres(Pageable pageable);
 
     Centre createCentre(AdminPrincipal admin, AdminCreateCentreRequest request);
 
@@ -32,14 +32,15 @@ public interface AdminConsoleService {
     Centre assignHeadPreacher(AdminPrincipal admin, UUID centreId, AssignHeadPreacherRequest request);
 
     Page<AdminRequestItemResponse> listRequests(
-            String type, UUID centreId, Integer olderThanDays, Pageable pageable);
+            String type, String status, UUID centreId, Integer olderThanDays, Pageable pageable);
 
     AdminRequestItemResponse getRequest(String type, UUID id);
 
     AdminRequestItemResponse decideRequest(
             AdminPrincipal admin, String type, UUID id, AdminOverrideDecisionRequest request);
 
-    Page<UserProfileResponse> searchUsers(String search, Pageable pageable);
+    Page<UserProfileResponse> searchUsers(
+            String search, String role, String status, UUID centreId, Pageable pageable);
 
     UserProfileResponse getUser(UUID userId);
 
@@ -61,7 +62,8 @@ public interface AdminConsoleService {
 
     AppConfigEntity updateAppConfig(AdminPrincipal admin, AdminAppConfigUpdateRequest request);
 
-    Page<AdminAuditLog> listAuditLogs(Pageable pageable);
+    Page<AdminAuditLog> listAuditLogs(
+            String actor, String action, String entityType, Instant from, Instant to, Pageable pageable);
 
     AdminDashboardResponse getDashboard();
 }

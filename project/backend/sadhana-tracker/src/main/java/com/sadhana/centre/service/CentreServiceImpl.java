@@ -5,6 +5,8 @@ import com.sadhana.centre.dto.CentreSummaryResponse;
 import com.sadhana.centre.entity.Centre;
 import com.sadhana.centre.repository.CentreRepository;
 import com.sadhana.common.exception.ResourceNotFoundException;
+import com.sadhana.user.entity.AccountStatus;
+import com.sadhana.user.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -17,15 +19,24 @@ import java.util.UUID;
 public class CentreServiceImpl implements CentreService {
 
     private final CentreRepository centreRepository;
+    private final UserRepository userRepository;
 
-    public CentreServiceImpl(CentreRepository centreRepository) {
+    public CentreServiceImpl(CentreRepository centreRepository, UserRepository userRepository) {
         this.centreRepository = centreRepository;
+        this.userRepository = userRepository;
     }
 
     @Override
     public Page<CentreSummaryResponse> listActiveCentres(Pageable pageable) {
         return centreRepository.findByActiveTrueOrderByNameAsc(pageable)
-                .map(c -> new CentreSummaryResponse(c.getId(), c.getName()));
+                .map(c -> new CentreSummaryResponse(c.getId(), c.getName(), hasActiveHead(c)));
+    }
+
+    private boolean hasActiveHead(Centre c) {
+        if (c.getHeadPreacherId() == null) return false;
+        return userRepository.findById(c.getHeadPreacherId())
+                .map(u -> u.getAccountStatus() == AccountStatus.ACTIVE)
+                .orElse(false);
     }
 
     @Override

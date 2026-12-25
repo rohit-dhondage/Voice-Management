@@ -32,6 +32,9 @@ public class UserAuditHistory extends BaseAuditEntity {
     @Column(name = "actor_name", nullable = false, updatable = false, length = 120)
     private String actorName;
 
+    @Column(name = "actor_type", updatable = false, length = 24)
+    private String actorType;
+
     @Column(name = "previous_value", updatable = false, length = 500)
     private String previousValue;
 
@@ -50,10 +53,24 @@ public class UserAuditHistory extends BaseAuditEntity {
             String newValue,
             String reason
     ) {
+        this(userId, action, actorId, actorName, null, previousValue, newValue, reason);
+    }
+
+    public UserAuditHistory(
+            UUID userId,
+            String action,
+            UUID actorId,
+            String actorName,
+            String actorType,
+            String previousValue,
+            String newValue,
+            String reason
+    ) {
         this.userId = userId;
         this.action = action;
         this.actorId = actorId;
         this.actorName = actorName;
+        this.actorType = actorType;
         this.previousValue = previousValue;
         this.newValue = newValue;
         this.reason = reason;

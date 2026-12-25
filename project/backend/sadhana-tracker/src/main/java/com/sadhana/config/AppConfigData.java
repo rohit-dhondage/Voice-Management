@@ -8,6 +8,10 @@ import java.time.Instant;
 public record AppConfigData(
         Instant serverTimeUtc,
         String minimumAppVersion,
-        boolean maintenanceMode
+        boolean maintenanceMode,
+        String maintenanceMessage
 ) {
+    public AppConfigData(Instant serverTimeUtc, String minimumAppVersion, boolean maintenanceMode) {
+        this(serverTimeUtc, minimumAppVersion, maintenanceMode, null);
+    }
 }

@@ -11,4 +11,6 @@ public interface DeviceFcmTokenRepository extends JpaRepository<DeviceFcmToken, 
     Optional<DeviceFcmToken> findByToken(String token);
 
     void deleteByUserIdAndToken(UUID userId, String token);
+
+    void deleteByUserId(UUID userId);
 }

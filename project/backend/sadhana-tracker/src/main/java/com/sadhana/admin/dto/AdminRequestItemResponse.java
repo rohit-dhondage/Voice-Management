@@ -1,6 +1,7 @@
 package com.sadhana.admin.dto;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record AdminRequestItemResponse(
@@ -11,8 +12,15 @@ public record AdminRequestItemResponse(
         UUID centreId,
         String status,
         long ageDays,
-        boolean overrideEligible,
-        String eligibilityReason,
+        OverrideEligibility overrideEligibility,
         Instant createdAt
 ) {
+    public record OverrideEligibility(
+            boolean eligible,
+            String reason,
+            long ageDays,
+            long slaDays,
+            List<String> currentApprovers
+    ) {
+    }
 }
