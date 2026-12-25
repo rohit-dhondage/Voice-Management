@@ -3515,7 +3515,7 @@ components:
           example: '+919876543210'
         purpose:
           type: string
-          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE]
+          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE, ADMIN_CHANGE_MOBILE]
           example: REGISTRATION
 
     OtpRequestData:
@@ -3546,7 +3546,7 @@ components:
           example: '123456'
         purpose:
           type: string
-          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE]
+          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE, ADMIN_CHANGE_MOBILE]
           example: REGISTRATION
 
     OtpVerifyData:

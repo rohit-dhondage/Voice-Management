@@ -5,6 +5,8 @@ info:
   description: |
     Separate OpenAPI 3.0.3 contract for the Developer/Administrator web console (/api/v1/admin/**).
     Uses a separate JWT signing key, aud: sadhana-admin, email + password + TOTP MFA, and append-only audit logging.
+    First-time TOTP enrolment and password/TOTP resets are performed via the CLI bootstrap runner:
+    --admin.bootstrap=create|reset-password|reset-totp (prints the otpauth:// URI once on stdout).
     Never included in the mobile application.
 
 servers:
@@ -25,21 +27,24 @@ paths:
   /admin/auth/login:
     post:
       tags: [Admin Auth]
-      summary: Step 1 — Email & password login (returns MFA challenge token)
+      summary: Step 1 — Email & password login (returns single-use MFA challenge token)
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminLoginRequest'
+            schema: { $ref: '#/components/schemas/AdminLoginRequest' }
       responses:
         '200':
           description: MFA challenge issued
-        '401':
-          description: Invalid credentials
-        '423':
-          description: Account temporarily locked after 5 failed attempts
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminMfaChallengeApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '423': { $ref: '#/components/responses/Locked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /admin/auth/mfa/verify:
     post:
@@ -50,26 +55,35 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminMfaVerifyRequest'
+            schema: { $ref: '#/components/schemas/AdminMfaVerifyRequest' }
       responses:
         '200':
           description: Admin authenticated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAuthApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '423': { $ref: '#/components/responses/Locked' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /admin/auth/refresh:
     post:
       tags: [Admin Auth]
-      summary: Refresh admin access token (15m access / 12h refresh)
+      summary: Rotate and refresh admin access token (15m access / 12h refresh)
       security: []
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminRefreshRequest'
+            schema: { $ref: '#/components/schemas/AdminRefreshRequest' }
       responses:
         '200':
           description: Token refreshed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAuthApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /admin/auth/logout:
     post:
@@ -79,11 +93,14 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminRefreshRequest'
+            schema: { $ref: '#/components/schemas/AdminRefreshRequest' }
       responses:
         '200':
           description: Logged out
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptySuccessApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /admin/me:
     get:
@@ -92,14 +109,25 @@ paths:
       responses:
         '200':
           description: Admin profile retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminProfileApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /admin/centres:
     get:
       tags: [Admin Centres]
-      summary: List all centres (including Head Preacher status)
+      summary: List centres (paginated)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
           description: Centres retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedCentreApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     post:
       tags: [Admin Centres]
       summary: Create a new VOICE centre with Member ID prefix
@@ -107,11 +135,16 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminCreateCentreRequest'
+            schema: { $ref: '#/components/schemas/AdminCreateCentreRequest' }
       responses:
         '201':
           description: Centre created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CentreApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /admin/centres/{id}:
     patch:
@@ -123,11 +156,16 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminUpdateCentreRequest'
+            schema: { $ref: '#/components/schemas/AdminUpdateCentreRequest' }
       responses:
         '200':
           description: Centre updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CentreApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/centres/{id}/head-preacher:
     post:
@@ -139,87 +177,109 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AssignHeadPreacherRequest'
+            schema: { $ref: '#/components/schemas/AssignHeadPreacherRequest' }
       responses:
         '200':
           description: Head Preacher assigned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CentreApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/requests:
     get:
       tags: [Admin Requests]
-      summary: List pending or historical workflow requests across all types
+      summary: List pending workflow requests across all types
       parameters:
         - name: type
           in: query
-          schema:
-            type: string
-            enum: [DEVOTEE_REGISTRATION, PREACHER_ONBOARDING, COUNSELLOR_CHANGE, RESIDENCE_STATUS_CHANGE, CENTRE_TRANSFER, IM_APPOINTMENT, ACCOUNT_DELETION]
+          schema: { $ref: '#/components/schemas/OverrideRequestType' }
         - name: status
           in: query
-          schema:
-            type: string
+          schema: { type: string, default: PENDING }
         - name: centreId
           in: query
-          schema:
-            type: string
-            format: uuid
+          schema: { type: string, format: uuid }
         - name: olderThanDays
           in: query
-          schema:
-            type: integer
+          schema: { type: integer, minimum: 0 }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
           description: Requests retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedAdminRequestApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /admin/requests/{type}/{id}:
     get:
       tags: [Admin Requests]
       summary: Get request details and override eligibility
       parameters:
-        - name: type
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/RequestTypePathParam'
         - $ref: '#/components/parameters/IdPathParam'
       responses:
         '200':
           description: Request details retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminRequestDetailApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/requests/{type}/{id}/decision:
     post:
       tags: [Admin Requests]
-      summary: Decide/override a request (first-preacher, no approver, >=7d SLA, or emergency=true)
+      summary: Decide or override a request (APPROVE on ACCOUNT_DELETION is the official deletion path)
       parameters:
-        - name: type
-          in: path
-          required: true
-          schema:
-            type: string
+        - $ref: '#/components/parameters/RequestTypePathParam'
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminOverrideDecisionRequest'
+            schema: { $ref: '#/components/schemas/AdminOverrideDecisionRequest' }
       responses:
         '200':
           description: Decision recorded
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminRequestDetailApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /admin/users:
     get:
       tags: [Admin Users]
-      summary: Search users
+      summary: Search users with filters
       parameters:
         - name: search
           in: query
-          schema:
-            type: string
+          schema: { type: string }
+        - name: role
+          in: query
+          schema: { type: string, enum: [DEVOTEE, PREACHER] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [PENDING_APPROVAL, ACTIVE, REJECTED, SUSPENDED, DEACTIVATED] }
+        - name: centreId
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
           description: Users retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedAdminUserApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /admin/users/{id}:
     get:
@@ -230,6 +290,11 @@ paths:
       responses:
         '200':
           description: User retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/users/{id}/suspend:
     post:
@@ -241,11 +306,16 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminReasonRequest'
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
       responses:
         '200':
           description: User suspended
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/users/{id}/reactivate:
     post:
@@ -257,27 +327,37 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminReasonRequest'
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
       responses:
         '200':
           description: User reactivated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/users/{id}/deactivate:
     post:
       tags: [Admin Users]
-      summary: Deactivate/anonymise user (processes account deletion)
+      summary: Admin-initiated deactivation & anonymisation (calls same anonymisation service as ACCOUNT_DELETION APPROVE)
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminReasonRequest'
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
       responses:
         '200':
           description: User deactivated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/users/{id}/force-logout:
     post:
@@ -288,22 +368,37 @@ paths:
       responses:
         '200':
           description: Sessions revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptySuccessApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/users/{id}/change-mobile:
     post:
       tags: [Admin Users]
-      summary: Admin-assisted mobile number change (requires OTP verificationToken on new number)
+      summary: Admin-assisted mobile number change
+      description: |
+        Requires a single-use verificationToken for the NEW mobile number obtained by calling
+        POST /api/v1/auth/otp/request and POST /api/v1/auth/otp/verify with purpose=ADMIN_CHANGE_MOBILE.
+        Revokes all existing user refresh tokens and logs an audit row.
       parameters:
         - $ref: '#/components/parameters/IdPathParam'
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminChangeMobileRequest'
+            schema: { $ref: '#/components/schemas/AdminChangeMobileRequest' }
       responses:
         '200':
           description: Mobile number changed and sessions revoked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /admin/users/{id}/role:
     post:
@@ -315,25 +410,36 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminReasonRequest'
+            schema: { $ref: '#/components/schemas/AdminReasonRequest' }
       responses:
         '200':
           description: Role updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
 
   /admin/counsellor-reassignments:
     post:
       tags: [Admin Users]
-      summary: Bulk reassign all counselees from one preacher to another
+      summary: Bulk reassign all counselees from one preacher to another in one transaction
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/BulkCounsellorReassignRequest'
+            schema: { $ref: '#/components/schemas/BulkCounsellorReassignRequest' }
       responses:
         '200':
           description: Counselees reassigned
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BulkReassignApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   /admin/app-config:
     get:
@@ -342,6 +448,10 @@ paths:
       responses:
         '200':
           description: Config retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAppConfigApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     put:
       tags: [Admin Config & Health]
       summary: Update minimumAppVersion, maintenanceMode, and maintenanceMessage
@@ -349,11 +459,15 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              $ref: '#/components/schemas/AdminAppConfigUpdateRequest'
+            schema: { $ref: '#/components/schemas/AdminAppConfigUpdateRequest' }
       responses:
         '200':
           description: Config updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAppConfigApiResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /admin/audit-logs:
     get:
@@ -362,27 +476,40 @@ paths:
       parameters:
         - name: actor
           in: query
-          schema:
-            type: string
+          schema: { type: string }
         - name: action
           in: query
-          schema:
-            type: string
+          schema: { type: string }
         - name: entityType
           in: query
-          schema:
-            type: string
+          schema: { type: string }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
           description: Audit logs retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginatedAdminAuditApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
   /admin/dashboard:
     get:
       tags: [Admin Config & Health]
-      summary: Admin health dashboard (stuck requests, centres without Head Preacher/IM)
+      summary: Admin health dashboard (pending by type/age, centres without Head/IM, scheduled jobs)
       responses:
         '200':
           description: Dashboard retrieved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminDashboardApiResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
 
 components:
   securitySchemes:
@@ -396,28 +523,155 @@ components:
       name: id
       in: path
       required: true
-      schema:
-        type: string
-        format: uuid
+      schema: { type: string, format: uuid }
+    RequestTypePathParam:
+      name: type
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OverrideRequestType' }
+    PageParam:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+    SizeParam:
+      name: size
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    BadRequest:
+      description: Validation or malformed request error
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Unauthorized:
+      description: Missing, expired, or invalid admin JWT / credentials
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Forbidden:
+      description: Forbidden
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Conflict:
+      description: State conflict
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Locked:
+      description: Admin account locked after 5 failed attempts
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    RateLimited:
+      description: Rate limit exceeded
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
 
   schemas:
+    OverrideRequestType:
+      type: string
+      enum:
+        - DEVOTEE_REGISTRATION
+        - PREACHER_ONBOARDING
+        - COUNSELLOR_CHANGE
+        - RESIDENCE_STATUS_CHANGE
+        - CENTRE_TRANSFER
+        - IM_APPOINTMENT
+        - ACCOUNT_DELETION
+
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail, instance, code]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        code: { type: string }
+        errors:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    PaginationMeta:
+      type: object
+      required: [page, size, totalElements, totalPages]
+      properties:
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+
     AdminLoginRequest:
       type: object
       required: [email, password]
       properties:
         email: { type: string, format: email }
         password: { type: string, minLength: 8 }
+
+    AdminMfaChallengeData:
+      type: object
+      required: [challengeToken, mfaRequired]
+      properties:
+        challengeToken: { type: string }
+        mfaRequired: { type: boolean }
+
     AdminMfaVerifyRequest:
       type: object
       required: [challengeToken, totpCode]
       properties:
         challengeToken: { type: string }
         totpCode: { type: string, pattern: '^[0-9]{6}$' }
+
+    AdminAuthData:
+      type: object
+      required: [accessToken, refreshToken, tokenType, expiresAt]
+      properties:
+        accessToken: { type: string }
+        refreshToken: { type: string }
+        tokenType: { type: string, example: Bearer }
+        expiresAt: { type: string, format: date-time }
+
     AdminRefreshRequest:
       type: object
       required: [refreshToken]
       properties:
         refreshToken: { type: string }
+
+    AdminProfileData:
+      type: object
+      required: [id, email, fullName, active]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        fullName: { type: string }
+        active: { type: boolean }
+        lastLoginAt: { type: string, format: date-time, nullable: true }
+
+    AdminCentreData:
+      type: object
+      required: [id, code, name, city, active]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        city: { type: string }
+        active: { type: boolean }
+        headPreacherId: { type: string, format: uuid, nullable: true }
+
     AdminCreateCentreRequest:
       type: object
       required: [code, name, city]
@@ -425,18 +679,49 @@ components:
         code: { type: string, minLength: 2, maxLength: 10 }
         name: { type: string }
         city: { type: string }
+
     AdminUpdateCentreRequest:
       type: object
       properties:
         name: { type: string }
         city: { type: string }
         active: { type: boolean }
+
     AssignHeadPreacherRequest:
       type: object
       required: [preacherId, reason]
       properties:
         preacherId: { type: string, format: uuid }
         reason: { type: string, minLength: 5 }
+
+    OverrideEligibility:
+      type: object
+      required: [eligible, reason, ageDays, slaDays, currentApprovers]
+      properties:
+        eligible: { type: boolean }
+        reason:
+          type: string
+          enum: [NO_ELIGIBLE_APPROVER, SLA_EXCEEDED, EMERGENCY_ONLY, NOT_ELIGIBLE]
+        ageDays: { type: integer, format: int64 }
+        slaDays: { type: integer, format: int64 }
+        currentApprovers:
+          type: array
+          items: { type: string }
+
+    AdminRequestDetailData:
+      type: object
+      required: [id, requestType, userId, status, ageDays, overrideEligibility, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        requestType: { $ref: '#/components/schemas/OverrideRequestType' }
+        userId: { type: string, format: uuid }
+        userName: { type: string, nullable: true }
+        centreId: { type: string, format: uuid, nullable: true }
+        status: { type: string }
+        ageDays: { type: integer, format: int64 }
+        overrideEligibility: { $ref: '#/components/schemas/OverrideEligibility' }
+        createdAt: { type: string, format: date-time }
+
     AdminOverrideDecisionRequest:
       type: object
       required: [decision, reason]
@@ -444,11 +729,13 @@ components:
         decision: { type: string, enum: [APPROVE, REJECT] }
         reason: { type: string, minLength: 10 }
         emergency: { type: boolean, default: false }
+
     AdminReasonRequest:
       type: object
       required: [reason]
       properties:
         reason: { type: string, minLength: 5 }
+
     AdminChangeMobileRequest:
       type: object
       required: [newMobileNumber, verificationToken, reason]
@@ -456,6 +743,7 @@ components:
         newMobileNumber: { type: string }
         verificationToken: { type: string }
         reason: { type: string, minLength: 5 }
+
     BulkCounsellorReassignRequest:
       type: object
       required: [fromCounsellorId, toCounsellorId, reason]
@@ -463,6 +751,15 @@ components:
         fromCounsellorId: { type: string, format: uuid }
         toCounsellorId: { type: string, format: uuid }
         reason: { type: string, minLength: 5 }
+
+    AdminAppConfigData:
+      type: object
+      required: [minimumAppVersion, maintenanceMode]
+      properties:
+        minimumAppVersion: { type: string }
+        maintenanceMode: { type: boolean }
+        maintenanceMessage: { type: string, nullable: true }
+
     AdminAppConfigUpdateRequest:
       type: object
       required: [minimumAppVersion, maintenanceMode]
@@ -470,3 +767,188 @@ components:
         minimumAppVersion: { type: string }
         maintenanceMode: { type: boolean }
         maintenanceMessage: { type: string, nullable: true }
+
+    AdminAuditLogData:
+      type: object
+      required: [id, adminId, adminEmail, action, entityType, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        adminId: { type: string, format: uuid }
+        adminEmail: { type: string }
+        action: { type: string }
+        entityType: { type: string }
+        entityId: { type: string, format: uuid, nullable: true }
+        requestId: { type: string, nullable: true }
+        ip: { type: string, nullable: true }
+        reason: { type: string, nullable: true }
+        details: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    AgeBucketCounts:
+      type: object
+      required: [under3Days, threeToSevenDays, sevenPlusDays]
+      properties:
+        under3Days: { type: integer, format: int64 }
+        threeToSevenDays: { type: integer, format: int64 }
+        sevenPlusDays: { type: integer, format: int64 }
+
+    ScheduledJobStatus:
+      type: object
+      required: [jobName, status, lastRunAt]
+      properties:
+        jobName: { type: string }
+        status: { type: string }
+        lastRunAt: { type: string, format: date-time, nullable: true }
+        message: { type: string, nullable: true }
+
+    AdminDashboardData:
+      type: object
+      required: [totalPendingRequests, pendingByType, pendingByAgeBucket, centresWithoutHeadPreacher, centresWithoutActiveIm, lastScheduledJobResults]
+      properties:
+        totalPendingRequests: { type: integer, format: int64 }
+        pendingByType:
+          type: object
+          additionalProperties: { type: integer, format: int64 }
+        pendingByAgeBucket: { $ref: '#/components/schemas/AgeBucketCounts' }
+        centresWithoutHeadPreacher: { type: integer, format: int64 }
+        centresWithoutActiveIm: { type: integer, format: int64 }
+        lastScheduledJobResults:
+          type: array
+          items: { $ref: '#/components/schemas/ScheduledJobStatus' }
+
+    EmptySuccessApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { nullable: true }
+        meta: { nullable: true }
+
+    AdminMfaChallengeApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminMfaChallengeData' }
+        meta: { nullable: true }
+
+    AdminAuthApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminAuthData' }
+        meta: { nullable: true }
+
+    AdminProfileApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminProfileData' }
+        meta: { nullable: true }
+
+    CentreApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminCentreData' }
+        meta: { nullable: true }
+
+    PaginatedCentreApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminCentreData' }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
+
+    AdminRequestDetailApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminRequestDetailData' }
+        meta: { nullable: true }
+
+    PaginatedAdminRequestApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminRequestDetailData' }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
+
+    AdminUserApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { type: object }
+        meta: { nullable: true }
+
+    PaginatedAdminUserApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: array
+          items: { type: object }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
+
+    BulkReassignApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: object
+          properties:
+            reassignedCount: { type: integer }
+        meta: { nullable: true }
+
+    AdminAppConfigApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminAppConfigData' }
+        meta: { nullable: true }
+
+    PaginatedAdminAuditApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminAuditLogData' }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
+
+    AdminDashboardApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success: { type: boolean }
+        message: { type: string }
+        data: { $ref: '#/components/schemas/AdminDashboardData' }
+        meta: { nullable: true }

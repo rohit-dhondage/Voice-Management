@@ -6,5 +6,6 @@ package com.sadhana.auth.entity;
 public enum OtpPurpose {
     REGISTRATION,
     LOGIN,
-    MOBILE_CHANGE
+    MOBILE_CHANGE,
+    ADMIN_CHANGE_MOBILE
 }

@@ -110,6 +110,8 @@ All `4xx` and `5xx` error responses use `Content-Type: application/problem+json`
 | `USER_ON_BREAK` | `409` | Devotee is currently `On Break` and must turn it off before booking |
 | `CAPACITY_BELOW_BOOKED` | `409` | New `capacityPerDay` is below already-booked count on an upcoming date |
 | `ACTIVE_FUTURE_SEVAS_EXIST` | `409` | Cannot turn `On Break` while holding unreplaced future Sevas |
+| `LAST_ACTIVE_PREACHER` | `409` | Centre's last active preacher cannot be suspended or deactivated by another preacher |
+| `DATE_NOT_BOOKABLE` | `409` | Selected Seva date is in the past or outside the open booking window |
 | `ALREADY_REGISTERED` | `409` | Mobile number is already registered |
 | `RATE_LIMIT_EXCEEDED` | `429` | OTP resend cooldown or hourly/daily cap exceeded (see `Retry-After` header) |
 | `OTP_ATTEMPTS_EXCEEDED` | `429` | OTP invalidated after 5 failed verification attempts |
@@ -135,4 +137,4 @@ All `4xx` and `5xx` error responses use `Content-Type: application/problem+json`
 - Controllers handle HTTP mapping and Bean Validation (`@Valid`) only; business logic belongs in `@Service` classes.
 - Use `@RestControllerAdvice` to map exceptions to `ProblemDetail` (`application/problem+json`).
 - Use `@Transactional` for multi-step state transitions and audit logging.
-- Manage all schema changes via Hibernate (`ddl-auto=update`) and store timestamps in UTC.
+- Manage all schema changes via Flyway migrations (`ddl-auto=validate` outside local dev) and store timestamps in UTC.
