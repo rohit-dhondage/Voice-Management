@@ -2,17 +2,22 @@ package com.sadhana.im.controller;
 
 import com.sadhana.common.dto.DecisionRequest;
 import com.sadhana.common.response.ApiResponse;
+import com.sadhana.im.dto.CustomSevaCreateRequest;
 import com.sadhana.im.dto.ImAppointmentCreateRequest;
 import com.sadhana.im.dto.ImAppointmentResponse;
 import com.sadhana.im.dto.ImAppointmentTerminateRequest;
 import com.sadhana.im.dto.ImDashboardResponse;
+import com.sadhana.im.dto.ImDevoteeItemResponse;
 import com.sadhana.im.dto.SevaAssignmentCreateRequest;
 import com.sadhana.im.dto.SevaAssignmentUpdateRequest;
+import com.sadhana.im.dto.SevaCatalogueCapacityRequest;
 import com.sadhana.im.dto.SevaShortageItemResponse;
 import com.sadhana.im.dto.SevaSlotUpdateRequest;
 import com.sadhana.im.service.ImService;
+import com.sadhana.im.service.ImV2Service;
 import com.sadhana.security.AuthenticatedUser;
 import com.sadhana.seva.dto.SevaAssignmentResponse;
+import com.sadhana.seva.dto.SevaCatalogueItemResponse;
 import com.sadhana.seva.dto.SevaChangeRequestResponse;
 import com.sadhana.seva.dto.SevaCompletionResponse;
 import com.sadhana.seva.dto.SevaRequestResponse;
@@ -27,6 +32,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -50,9 +56,11 @@ import java.util.UUID;
 public class ImController {
 
     private final ImService imService;
+    private final ImV2Service imV2Service;
 
-    public ImController(ImService imService) {
+    public ImController(ImService imService, ImV2Service imV2Service) {
         this.imService = imService;
+        this.imV2Service = imV2Service;
     }
 
     @PreAuthorize("hasRole('IM')")
@@ -227,5 +235,86 @@ public class ImController {
         return ApiResponse.ok(
                 "IM appointment terminated",
                 imService.terminateAppointment(currentUser, id, request));
+    }
+
+    // --- IM v0.4.0 Endpoints ---
+
+    @PreAuthorize("hasRole('IM')")
+    @GetMapping("/seva/day")
+    public ApiResponse<List<SevaAssignmentResponse>> getSevaDay(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(required = false) LocalDate date
+    ) {
+        return ApiResponse.ok("Daily Seva roster retrieved", imV2Service.getSevaDay(currentUser, date));
+    }
+
+    @PreAuthorize("hasRole('IM')")
+    @DeleteMapping("/seva/assignments/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void releaseAssignment(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id
+    ) {
+        imV2Service.releaseAssignment(currentUser, id);
+    }
+
+    @PreAuthorize("hasRole('IM')")
+    @GetMapping("/devotees")
+    public ApiResponse<List<ImDevoteeItemResponse>> listCentreDevotees(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
+    ) {
+        return ApiResponse.paginated("Records retrieved successfully",
+                imV2Service.listCentreDevotees(currentUser, PageRequest.of(page, size)));
+    }
+
+    @PreAuthorize("hasRole('IM')")
+    @PostMapping("/devotees/{id}/break/end")
+    public ApiResponse<ImDevoteeItemResponse> endDevoteeBreak(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id
+    ) {
+        return ApiResponse.ok("Devotee break ended", imV2Service.endDevoteeBreak(currentUser, id));
+    }
+
+    @PreAuthorize("hasRole('IM')")
+    @PostMapping("/seva/custom")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<SevaCatalogueItemResponse> createCustomSeva(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @Valid @RequestBody CustomSevaCreateRequest request
+    ) {
+        return ApiResponse.ok("Custom Seva created", imV2Service.createCustomSeva(currentUser, request));
+    }
+
+    @PreAuthorize("hasRole('IM')")
+    @DeleteMapping("/seva/custom/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteCustomSeva(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id
+    ) {
+        imV2Service.deleteCustomSeva(currentUser, id);
+    }
+
+    @PreAuthorize("hasRole('IM')")
+    @PatchMapping("/seva/catalogue/{id}")
+    public ApiResponse<SevaCatalogueItemResponse> updateCatalogueCapacity(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id,
+            @Valid @RequestBody SevaCatalogueCapacityRequest request
+    ) {
+        return ApiResponse.ok("Seva capacity updated",
+                imV2Service.updateCatalogueCapacity(currentUser, id, request));
+    }
+
+    @PreAuthorize("hasRole('IM')")
+    @PostMapping("/appointments/resign")
+    public ApiResponse<ImAppointmentResponse> resignAsIm(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @Valid @RequestBody(required = false) ImAppointmentTerminateRequest request
+    ) {
+        return ApiResponse.ok("IM appointment resigned", imV2Service.resignAsIm(currentUser, request));
     }
 }

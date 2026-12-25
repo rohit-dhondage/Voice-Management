@@ -5,6 +5,7 @@ import com.sadhana.sadhana.dto.SadhanaEntryCorrectRequest;
 import com.sadhana.sadhana.dto.SadhanaEntryCreateRequest;
 import com.sadhana.sadhana.dto.SadhanaEntryResponse;
 import com.sadhana.sadhana.dto.SadhanaScoreSummaryResponse;
+import com.sadhana.sadhana.dto.SadhanaStatsResponse;
 import com.sadhana.sadhana.dto.SadhanaWeekResponse;
 import com.sadhana.security.AuthenticatedUser;
 import com.sadhana.user.dto.AuditHistoryItemResponse;
@@ -17,7 +18,7 @@ import java.util.UUID;
 
 public interface SadhanaService {
 
-    List<SadhanaActivityDefinitionResponse> listActivities();
+    List<SadhanaActivityDefinitionResponse> listActivities(UUID userId);
 
     SadhanaWeekResponse getCurrentWeek(UUID userId);
 
@@ -32,4 +33,6 @@ public interface SadhanaService {
     Page<SadhanaEntryResponse> getHistory(UUID userId, LocalDate fromDate, LocalDate toDate, Pageable pageable);
 
     SadhanaScoreSummaryResponse getScoreSummary(UUID userId);
+
+    SadhanaStatsResponse getMyStats(UUID userId);
 }

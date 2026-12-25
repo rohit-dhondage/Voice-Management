@@ -87,6 +87,7 @@ public class DataSeeder implements ApplicationRunner {
 
     private void seedSadhanaActivitiesIfEmpty() {
         if (sadhanaActivityRepository.count() > 0) {
+            migrateSadhanaActivitiesToV4();
             return;
         }
         List<SadhanaActivity> activities = List.of(
@@ -114,44 +115,67 @@ public class DataSeeder implements ApplicationRunner {
 
                 new SadhanaActivity("STUDY_HOURS", "Personal Study / Working Hours", SadhanaCategory.STUDIES_AND_CLEANLINESS,
                         ActivityValueType.DECIMAL, ActivityUnit.HOURS, null, 0.0, 24.0, 11),
-                new SadhanaActivity("COLLEGE_CLASS_BUNKS", "College Classes Bunked", SadhanaCategory.STUDIES_AND_CLEANLINESS,
-                        ActivityValueType.INTEGER, ActivityUnit.COUNT, null, 0.0, 20.0, 12),
-                new SadhanaActivity("COLLEGE_CLASS_SLEEPS", "Sleeps in College Class", SadhanaCategory.STUDIES_AND_CLEANLINESS,
-                        ActivityValueType.INTEGER, ActivityUnit.COUNT, null, 0.0, 20.0, 13),
                 new SadhanaActivity("CLEANLINESS", "Cleanliness (Fresh Dhoti Kurta / Bathing)", SadhanaCategory.STUDIES_AND_CLEANLINESS,
-                        ActivityValueType.BOOLEAN, ActivityUnit.BOOLEAN, null, null, null, 14),
+                        ActivityValueType.BOOLEAN, ActivityUnit.BOOLEAN, null, null, null, 12),
                 new SadhanaActivity("CLEANING_ALLOTTED_AREA", "Cleaning Allotted Area", SadhanaCategory.STUDIES_AND_CLEANLINESS,
-                        ActivityValueType.BOOLEAN, ActivityUnit.BOOLEAN, null, null, null, 15),
-                new SadhanaActivity("SKILL_LEARNING", "Skill Learning", SadhanaCategory.STUDIES_AND_CLEANLINESS,
-                        ActivityValueType.BOOLEAN, ActivityUnit.BOOLEAN, null, null, null, 16)
+                        ActivityValueType.BOOLEAN, ActivityUnit.BOOLEAN, null, null, null, 13),
+                new SadhanaActivity("SKILL_LEARNING", "Skill Learning (mins)", SadhanaCategory.STUDIES_AND_CLEANLINESS,
+                        ActivityValueType.INTEGER, ActivityUnit.MINUTES, null, 0.0, 600.0, 14)
         );
         sadhanaActivityRepository.saveAll(activities);
         log.info("Seeded {} Sadhana workbook activities", activities.size());
     }
 
+    private void migrateSadhanaActivitiesToV4() {
+        List<SadhanaActivity> all = sadhanaActivityRepository.findAll();
+        boolean changed = false;
+        for (SadhanaActivity act : all) {
+            if (("COLLEGE_CLASS_BUNKS".equals(act.getCode()) || "COLLEGE_CLASS_SLEEPS".equals(act.getCode()))
+                    && act.isActive()) {
+                act.setActive(false);
+                changed = true;
+            } else if ("SKILL_LEARNING".equals(act.getCode())
+                    && act.getValueType() != ActivityValueType.INTEGER) {
+                act.setName("Skill Learning (mins)");
+                act.setValueType(ActivityValueType.INTEGER);
+                act.setUnit(ActivityUnit.MINUTES);
+                act.setMinValue(0.0);
+                act.setMaxValue(600.0);
+                changed = true;
+            }
+        }
+        if (changed) {
+            sadhanaActivityRepository.saveAll(all);
+            log.info("Migrated Sadhana activities to v0.4.0 specification");
+        }
+    }
+
     private void seedSevaDefaultsIfEmpty() {
-        if (sevaCatalogueRepository.count() > 0 || sevaSlotRepository.count() > 0) {
+        if (sevaCatalogueRepository.count() > 0) {
             return;
         }
         List<Centre> centres = centreRepository.findAll();
         for (Centre centre : centres) {
             sevaCatalogueRepository.saveAll(List.of(
-                    new SevaCatalogueItem(centre.getId(), "Prasadam Hall Area", "Area cleaning", OfferingWindowType.NONE),
-                    new SevaCatalogueItem(centre.getId(), "Corridor Area", "Area cleaning (max 2/week)", OfferingWindowType.NONE),
-                    new SevaCatalogueItem(centre.getId(), "Temple Hall", "Area cleaning", OfferingWindowType.NONE),
-                    new SevaCatalogueItem(centre.getId(), "Outside Area", "Area cleaning (max 2/week, all groups)", OfferingWindowType.NONE),
-                    new SevaCatalogueItem(centre.getId(), "Basin Cleaning", "Cleaning (all groups)", OfferingWindowType.NONE),
-                    new SevaCatalogueItem(centre.getId(), "Vegetables Purchasing", "Purchasing (max 1/week)", OfferingWindowType.NONE),
-                    new SevaCatalogueItem(centre.getId(), "Morning Offering", "Morning Offering (05:00-10:00 IST)", OfferingWindowType.MORNING_OFFERING),
-                    new SevaCatalogueItem(centre.getId(), "Noon Offering", "Noon Offering (11:00-15:00 IST)", OfferingWindowType.NOON_OFFERING),
-                    new SevaCatalogueItem(centre.getId(), "Evening Offering", "Evening Offering (17:00-21:00 IST)", OfferingWindowType.EVENING_OFFERING)
+                    new SevaCatalogueItem(centre.getId(), "Altar Cleaning", "Daily altar cleaning", 1, null, OfferingWindowType.NONE),
+                    new SevaCatalogueItem(centre.getId(), "Morning Offering", "Morning Offering (05:00-10:00 IST)", 1, null, OfferingWindowType.MORNING_OFFERING),
+                    new SevaCatalogueItem(centre.getId(), "Noon Offering", "Noon Offering (11:00-15:00 IST)", 1, null, OfferingWindowType.NOON_OFFERING),
+                    new SevaCatalogueItem(centre.getId(), "Evening Offering", "Evening Offering (17:00-21:00 IST)", 1, null, OfferingWindowType.EVENING_OFFERING),
+                    new SevaCatalogueItem(centre.getId(), "Deity Plate", "Deity plate cleaning", 1, null, OfferingWindowType.NONE),
+                    new SevaCatalogueItem(centre.getId(), "Temple Hall Morning", "Temple hall morning cleaning", 1, null, OfferingWindowType.NONE),
+                    new SevaCatalogueItem(centre.getId(), "Prasadam Area Cleaning", "Prasadam area cleaning", 2, null, OfferingWindowType.NONE),
+                    new SevaCatalogueItem(centre.getId(), "Basin Cleaning", "Basin cleaning", 1, null, OfferingWindowType.NONE),
+                    new SevaCatalogueItem(centre.getId(), "Outside Area", "Outside area cleaning (max 2/week centre-wide)", 1, 2, OfferingWindowType.NONE),
+                    new SevaCatalogueItem(centre.getId(), "Vegetables Purchasing", "Vegetables purchasing (max 1/week centre-wide)", 1, 1, OfferingWindowType.NONE)
             ));
-            sevaSlotRepository.saveAll(List.of(
-                    new SevaSlot(centre.getId(), "Morning", "05:00", "10:00", 2),
-                    new SevaSlot(centre.getId(), "Noon", "11:00", "15:00", 2),
-                    new SevaSlot(centre.getId(), "Evening", "17:00", "21:00", 1)
-            ));
+            if (sevaSlotRepository.count() == 0) {
+                sevaSlotRepository.saveAll(List.of(
+                        new SevaSlot(centre.getId(), "Morning", "05:00", "10:00", 2),
+                        new SevaSlot(centre.getId(), "Noon", "11:00", "15:00", 2),
+                        new SevaSlot(centre.getId(), "Evening", "17:00", "21:00", 1)
+                ));
+            }
         }
-        log.info("Seeded default Seva catalogue items and slots for {} centres", centres.size());
+        log.info("Seeded v0.4.0 default Seva catalogue items for {} centres", centres.size());
     }
 }

@@ -16,4 +16,6 @@ public interface OtpService {
     void consumeVerificationToken(String mobileNumber, String verificationToken, OtpPurpose purpose);
 
     String consumeVerificationTokenAndGetMobile(String verificationToken, OtpPurpose purpose);
+
+    void assertValidUnconsumedToken(String verificationToken, OtpPurpose purpose);
 }

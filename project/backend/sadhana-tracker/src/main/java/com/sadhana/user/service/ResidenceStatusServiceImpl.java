@@ -146,6 +146,23 @@ public class ResidenceStatusServiceImpl implements ResidenceStatusService {
         return toResponse(requestRepository.save(req));
     }
 
+    @Override
+    @Transactional
+    public void cancelRequest(UUID userId, UUID requestId) {
+        ResidenceStatusChangeRequest req = requestRepository.findWithUserById(requestId)
+                .orElseThrow(() -> new ResourceNotFoundException("ResidenceStatusChangeRequest", requestId));
+        if (!req.getUser().getId().equals(userId)) {
+            throw new ForbiddenOperationException(
+                    "NOT_REQUEST_OWNER", "You can only cancel your own residence status change request.");
+        }
+        if (req.getStatus() != ResidenceStatusChangeStatus.PENDING) {
+            throw new BusinessConflictException(
+                    "REQUEST_NOT_PENDING", "Only pending requests can be cancelled.");
+        }
+        req.setStatus(ResidenceStatusChangeStatus.CANCELLED);
+        requestRepository.save(req);
+    }
+
     private ResidenceStatusChangeResponse toResponse(ResidenceStatusChangeRequest req) {
         return new ResidenceStatusChangeResponse(
                 req.getId(),

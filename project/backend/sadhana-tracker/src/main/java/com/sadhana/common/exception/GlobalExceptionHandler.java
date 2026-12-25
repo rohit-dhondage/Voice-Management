@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -30,9 +31,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ProblemDetail> handleApiException(ApiException ex, HttpServletRequest request) {
         ProblemDetail problem = buildProblem(ex.getStatus(), ex.getStatus().getReasonPhrase(),
                 ex.getMessage(), request.getRequestURI(), ex.getCode(), null);
-        return ResponseEntity.status(ex.getStatus())
-                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
-                .body(problem);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(ex.getStatus())
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON);
+        if (ex instanceof RateLimitExceededException rle) {
+            builder.header(HttpHeaders.RETRY_AFTER, String.valueOf(rle.getRetryAfterSeconds()));
+        }
+        return builder.body(problem);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

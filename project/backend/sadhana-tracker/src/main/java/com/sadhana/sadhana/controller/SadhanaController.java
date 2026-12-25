@@ -6,6 +6,7 @@ import com.sadhana.sadhana.dto.SadhanaEntryCorrectRequest;
 import com.sadhana.sadhana.dto.SadhanaEntryCreateRequest;
 import com.sadhana.sadhana.dto.SadhanaEntryResponse;
 import com.sadhana.sadhana.dto.SadhanaScoreSummaryResponse;
+import com.sadhana.sadhana.dto.SadhanaStatsResponse;
 import com.sadhana.sadhana.dto.SadhanaWeekResponse;
 import com.sadhana.sadhana.service.SadhanaService;
 import com.sadhana.security.AuthenticatedUser;
@@ -48,8 +49,10 @@ public class SadhanaController {
     }
 
     @GetMapping("/activities")
-    public ApiResponse<List<SadhanaActivityDefinitionResponse>> listActivities() {
-        return ApiResponse.ok("Sadhana activities retrieved", sadhanaService.listActivities());
+    public ApiResponse<List<SadhanaActivityDefinitionResponse>> listActivities(
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        return ApiResponse.ok("Sadhana activities retrieved", sadhanaService.listActivities(currentUser.userId()));
     }
 
     @GetMapping("/me/current-week")
@@ -121,5 +124,12 @@ public class SadhanaController {
         return ApiResponse.ok(
                 "Score summary retrieved",
                 sadhanaService.getScoreSummary(currentUser.userId()));
+    }
+
+    @GetMapping("/me/stats")
+    public ApiResponse<SadhanaStatsResponse> getMyStats(
+            @AuthenticationPrincipal AuthenticatedUser currentUser
+    ) {
+        return ApiResponse.ok("Sadhana stats retrieved", sadhanaService.getMyStats(currentUser.userId()));
     }
 }

@@ -8,10 +8,15 @@ import com.sadhana.common.util.IstTimeUtil;
 import com.sadhana.group.entity.SadhanaGroup;
 import com.sadhana.group.repository.SadhanaGroupRepository;
 import com.sadhana.leaderboard.dto.LeaderboardEntryResponse;
+import com.sadhana.leaderboard.dto.LeaderboardMetricType;
 import com.sadhana.leaderboard.dto.LeaderboardResponse;
 import com.sadhana.leaderboard.dto.MyLeaderboardResponse;
+import com.sadhana.sadhana.entity.SadhanaActivity;
+import com.sadhana.sadhana.entity.SadhanaCategory;
 import com.sadhana.sadhana.entity.SadhanaEntry;
+import com.sadhana.sadhana.repository.SadhanaActivityRepository;
 import com.sadhana.sadhana.repository.SadhanaEntryRepository;
+import com.sadhana.sadhana.service.SadhanaScoringSpec;
 import com.sadhana.security.AuthenticatedUser;
 import com.sadhana.user.entity.AccountStatus;
 import com.sadhana.user.entity.User;
@@ -23,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -37,29 +43,36 @@ public class LeaderboardServiceImpl implements LeaderboardService {
     private static final int DEFAULT_TOP_RANK_LIMIT = 5;
 
     private final SadhanaEntryRepository entryRepository;
+    private final SadhanaActivityRepository activityRepository;
+    private final SadhanaScoringSpec scoringSpec;
     private final UserRepository userRepository;
     private final SadhanaGroupRepository groupRepository;
 
     public LeaderboardServiceImpl(
             SadhanaEntryRepository entryRepository,
+            SadhanaActivityRepository activityRepository,
+            SadhanaScoringSpec scoringSpec,
             UserRepository userRepository,
             SadhanaGroupRepository groupRepository
     ) {
         this.entryRepository = entryRepository;
+        this.activityRepository = activityRepository;
+        this.scoringSpec = scoringSpec;
         this.userRepository = userRepository;
         this.groupRepository = groupRepository;
     }
 
     @Override
     public LeaderboardResponse getWeeklyGroup(
-            AuthenticatedUser actor, UUID groupId, LocalDate weekStartDate, boolean full, Pageable pageable) {
+            AuthenticatedUser actor, UUID groupId, LocalDate weekStartDate,
+            LeaderboardMetricType metricType, boolean full, Pageable pageable) {
         enforceFullRankingPermission(actor, full);
         SadhanaGroup group = resolveTargetGroup(actor.userId(), groupId);
         LocalDate weekStart = resolveCompletedWeekStart(weekStartDate);
         LocalDate weekEnd = IstTimeUtil.weekEndSunday(weekStart);
 
         List<LeaderboardEntryResponse> ranked = computeWeeklyRankings(
-                actor.centreId(), weekStart, group.getCode());
+                actor.centreId(), weekStart, group.getCode(), metricType);
 
         return new LeaderboardResponse(
                 "WEEKLY_GROUP",
@@ -70,12 +83,14 @@ public class LeaderboardServiceImpl implements LeaderboardService {
 
     @Override
     public LeaderboardResponse getWeeklyCombined(
-            AuthenticatedUser actor, LocalDate weekStartDate, boolean full, Pageable pageable) {
+            AuthenticatedUser actor, LocalDate weekStartDate,
+            LeaderboardMetricType metricType, boolean full, Pageable pageable) {
         enforceFullRankingPermission(actor, full);
         LocalDate weekStart = resolveCompletedWeekStart(weekStartDate);
         LocalDate weekEnd = IstTimeUtil.weekEndSunday(weekStart);
 
-        List<LeaderboardEntryResponse> ranked = computeWeeklyRankings(actor.centreId(), weekStart, null);
+        List<LeaderboardEntryResponse> ranked = computeWeeklyRankings(
+                actor.centreId(), weekStart, null, metricType);
 
         return new LeaderboardResponse(
                 "WEEKLY_COMBINED",
@@ -86,13 +101,14 @@ public class LeaderboardServiceImpl implements LeaderboardService {
 
     @Override
     public LeaderboardResponse getMonthlyGroup(
-            AuthenticatedUser actor, UUID groupId, String month, boolean full, Pageable pageable) {
+            AuthenticatedUser actor, UUID groupId, String month,
+            LeaderboardMetricType metricType, boolean full, Pageable pageable) {
         enforceFullRankingPermission(actor, full);
         SadhanaGroup group = resolveTargetGroup(actor.userId(), groupId);
         YearMonth ym = parseYearMonthOrCurrent(month);
 
         List<LeaderboardEntryResponse> ranked = computeMonthlyRankings(
-                actor.centreId(), ym, group.getCode());
+                actor.centreId(), ym, group.getCode(), metricType);
 
         return new LeaderboardResponse(
                 "MONTHLY_GROUP",
@@ -103,11 +119,13 @@ public class LeaderboardServiceImpl implements LeaderboardService {
 
     @Override
     public LeaderboardResponse getMonthlyCombined(
-            AuthenticatedUser actor, String month, boolean full, Pageable pageable) {
+            AuthenticatedUser actor, String month,
+            LeaderboardMetricType metricType, boolean full, Pageable pageable) {
         enforceFullRankingPermission(actor, full);
         YearMonth ym = parseYearMonthOrCurrent(month);
 
-        List<LeaderboardEntryResponse> ranked = computeMonthlyRankings(actor.centreId(), ym, null);
+        List<LeaderboardEntryResponse> ranked = computeMonthlyRankings(
+                actor.centreId(), ym, null, metricType);
 
         return new LeaderboardResponse(
                 "MONTHLY_COMBINED",
@@ -129,19 +147,23 @@ public class LeaderboardServiceImpl implements LeaderboardService {
         String myGroupCode = me.getGroup().getCode();
 
         LeaderboardEntryResponse weeklyGroup = findUserEntry(
-                computeWeeklyRankings(actor.centreId(), lastCompletedWeek, myGroupCode), me.getId());
+                computeWeeklyRankings(actor.centreId(), lastCompletedWeek, myGroupCode, LeaderboardMetricType.PERCENTAGE),
+                me.getId());
         LeaderboardEntryResponse weeklyCombined = findUserEntry(
-                computeWeeklyRankings(actor.centreId(), lastCompletedWeek, null), me.getId());
+                computeWeeklyRankings(actor.centreId(), lastCompletedWeek, null, LeaderboardMetricType.PERCENTAGE),
+                me.getId());
         LeaderboardEntryResponse monthlyGroup = findUserEntry(
-                computeMonthlyRankings(actor.centreId(), currentMonth, myGroupCode), me.getId());
+                computeMonthlyRankings(actor.centreId(), currentMonth, myGroupCode, LeaderboardMetricType.PERCENTAGE),
+                me.getId());
         LeaderboardEntryResponse monthlyCombined = findUserEntry(
-                computeMonthlyRankings(actor.centreId(), currentMonth, null), me.getId());
+                computeMonthlyRankings(actor.centreId(), currentMonth, null, LeaderboardMetricType.PERCENTAGE),
+                me.getId());
 
         return new MyLeaderboardResponse(weeklyGroup, weeklyCombined, monthlyGroup, monthlyCombined);
     }
 
     private List<LeaderboardEntryResponse> computeWeeklyRankings(
-            UUID centreId, LocalDate weekStart, String groupCodeFilter) {
+            UUID centreId, LocalDate weekStart, String groupCodeFilter, LeaderboardMetricType metricType) {
         List<SadhanaEntry> entries = entryRepository
                 .findByCentreIdAndLockedTrueAndWeekStartDate(centreId, weekStart);
 
@@ -151,16 +173,32 @@ public class LeaderboardServiceImpl implements LeaderboardService {
                     .toList();
         }
 
-        Map<UUID, Double> scoreByUser = entries.stream()
-                .collect(Collectors.groupingBy(
-                        SadhanaEntry::getUserId,
-                        Collectors.summingDouble(SadhanaEntry::getCalculatedScore)));
+        Map<UUID, List<SadhanaEntry>> byUser = entries.stream()
+                .collect(Collectors.groupingBy(SadhanaEntry::getUserId));
+
+        if (metricType == LeaderboardMetricType.CONSISTENCY) {
+            Map<UUID, Double> consistencyByUser = byUser.entrySet().stream()
+                    .collect(Collectors.toMap(
+                            Map.Entry::getKey,
+                            e -> (e.getValue().stream().map(SadhanaEntry::getEntryDate).distinct().count() * 100.0) / 7.0));
+            return assignCompetitionRanks(consistencyByUser);
+        }
+
+        Map<String, SadhanaCategory> categoryByCode = loadCategoryMap();
+        Map<UUID, Double> scoreByUser = byUser.entrySet().stream()
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        e -> {
+                            String grp = e.getValue().get(0).getGroupCode();
+                            return scoringSpec.computeFinalWeeklyPercentage(
+                                    scoringSpec.buildCategorySummaries(grp, e.getValue(), categoryByCode));
+                        }));
 
         return assignCompetitionRanks(scoreByUser);
     }
 
     private List<LeaderboardEntryResponse> computeMonthlyRankings(
-            UUID centreId, YearMonth ym, String groupCodeFilter) {
+            UUID centreId, YearMonth ym, String groupCodeFilter, LeaderboardMetricType metricType) {
         LocalDate monthStart = ym.atDay(1);
         LocalDate monthEnd = ym.atEndOfMonth();
 
@@ -173,24 +211,46 @@ public class LeaderboardServiceImpl implements LeaderboardService {
                     .toList();
         }
 
-        // Option A: Average of permanently locked weekly final scores (missing weeks excluded)
-        Map<UUID, Map<LocalDate, Double>> weeklyScoresByUser = lockedEntries.stream()
+        if (metricType == LeaderboardMetricType.CONSISTENCY) {
+            LocalDate todayIst = IstTimeUtil.todayIst();
+            LocalDate effectiveEnd = monthEnd.isAfter(todayIst) ? todayIst : monthEnd;
+            long eligibleDays = Math.max(1L, ChronoUnit.DAYS.between(monthStart, effectiveEnd) + 1);
+            Map<UUID, Double> consistencyByUser = lockedEntries.stream()
+                    .collect(Collectors.groupingBy(SadhanaEntry::getUserId))
+                    .entrySet().stream()
+                    .collect(Collectors.toMap(
+                            Map.Entry::getKey,
+                            e -> (e.getValue().stream().map(SadhanaEntry::getEntryDate).distinct().count() * 100.0)
+                                    / eligibleDays));
+            return assignCompetitionRanks(consistencyByUser);
+        }
+
+        Map<String, SadhanaCategory> categoryByCode = loadCategoryMap();
+        // Option A: Average of permanently locked weekly final percentages (missing weeks excluded)
+        Map<UUID, Map<LocalDate, List<SadhanaEntry>>> weeklyByUser = lockedEntries.stream()
                 .collect(Collectors.groupingBy(
                         SadhanaEntry::getUserId,
-                        Collectors.groupingBy(
-                                SadhanaEntry::getWeekStartDate,
-                                Collectors.summingDouble(SadhanaEntry::getCalculatedScore))));
+                        Collectors.groupingBy(SadhanaEntry::getWeekStartDate)));
 
-        Map<UUID, Double> monthlyAvgByUser = weeklyScoresByUser.entrySet().stream()
+        Map<UUID, Double> monthlyAvgByUser = weeklyByUser.entrySet().stream()
                 .filter(e -> !e.getValue().isEmpty())
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
                         e -> e.getValue().values().stream()
-                                .mapToDouble(Double::doubleValue)
+                                .mapToDouble(weekEntries -> {
+                                    String grp = weekEntries.get(0).getGroupCode();
+                                    return scoringSpec.computeFinalWeeklyPercentage(
+                                            scoringSpec.buildCategorySummaries(grp, weekEntries, categoryByCode));
+                                })
                                 .average()
                                 .orElse(0.0)));
 
         return assignCompetitionRanks(monthlyAvgByUser);
+    }
+
+    private Map<String, SadhanaCategory> loadCategoryMap() {
+        return activityRepository.findByActiveTrueOrderByDisplayOrderAsc().stream()
+                .collect(Collectors.toMap(SadhanaActivity::getCode, SadhanaActivity::getCategory));
     }
 
     /**

@@ -17,4 +17,6 @@ public interface ResidenceStatusService {
     Page<ResidenceStatusChangeResponse> listPendingForCounsellor(UUID counsellorId, Pageable pageable);
 
     ResidenceStatusChangeResponse decideRequest(UUID counsellorId, UUID requestId, DecisionRequest decision);
+
+    void cancelRequest(UUID userId, UUID requestId);
 }

@@ -38,8 +38,8 @@ public class SevaAssignment extends BaseAuditEntity {
     @Column(name = "seva_name", nullable = false, length = 120)
     private String sevaName;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "slot_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "slot_id")
     private SevaSlot slot;
 
     @Column(name = "assignment_date", nullable = false)
@@ -47,6 +47,9 @@ public class SevaAssignment extends BaseAuditEntity {
 
     @Column(name = "request_id")
     private UUID requestId;
+
+    @Column(name = "offering_alert_sent", nullable = false)
+    private boolean offeringAlertSent = false;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 32)

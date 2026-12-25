@@ -54,7 +54,7 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new UnauthorizedException(
                         "USER_NOT_FOUND", "No registered account found for this mobile number."));
 
-        ensureAccountActive(user);
+        ensureAccountCanLogin(user);
 
         String rawRefreshToken = generateRefreshToken();
         refreshTokenRepository.save(new RefreshToken(user.getId(), TokenHashUtil.sha256Hex(rawRefreshToken)));
@@ -74,7 +74,7 @@ public class AuthServiceImpl implements AuthService {
                 .orElseThrow(() -> new UnauthorizedException(
                         "USER_NOT_FOUND", "User account no longer exists."));
 
-        ensureAccountActive(user);
+        ensureAccountCanLogin(user);
 
         return issueAccessToken(user, request.refreshToken());
     }
@@ -91,20 +91,26 @@ public class AuthServiceImpl implements AuthService {
         });
     }
 
-    private void ensureAccountActive(User user) {
-        if (user.getAccountStatus() != AccountStatus.ACTIVE) {
+    private void ensureAccountCanLogin(User user) {
+        AccountStatus status = user.getAccountStatus();
+        if (status != AccountStatus.ACTIVE
+                && status != AccountStatus.PENDING_APPROVAL
+                && status != AccountStatus.REJECTED) {
             throw new ForbiddenOperationException(
                     "ACCOUNT_NOT_ACTIVE",
-                    "Account is currently " + user.getAccountStatus() + " and cannot log in.");
+                    "Account is currently " + status + " and cannot log in.");
         }
     }
 
     private AuthResponse issueAccessToken(User user, String rawRefreshToken) {
+        boolean limited = user.getAccountStatus() == AccountStatus.PENDING_APPROVAL
+                || user.getAccountStatus() == AccountStatus.REJECTED;
         AuthenticatedUser principal = new AuthenticatedUser(
                 user.getId(),
                 user.getCentre().getId(),
                 user.getRole().name(),
-                user.isActiveIm()
+                user.isActiveIm(),
+                limited
         );
         Instant now = Instant.now();
         String accessToken = jwtTokenProvider.generateAccessToken(principal);

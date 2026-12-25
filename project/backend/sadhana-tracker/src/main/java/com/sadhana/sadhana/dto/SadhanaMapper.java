@@ -5,6 +5,7 @@ import com.sadhana.sadhana.entity.SadhanaActivity;
 import com.sadhana.sadhana.entity.SadhanaEntry;
 import com.sadhana.sadhana.entity.SadhanaEntryActivity;
 import com.sadhana.sadhana.entity.SadhanaEntryAudit;
+import com.sadhana.sadhana.service.SadhanaScoringSpec;
 import com.sadhana.user.dto.AuditHistoryItemResponse;
 import org.springframework.stereotype.Component;
 
@@ -19,7 +20,8 @@ import java.util.UUID;
 @Component
 public class SadhanaMapper {
 
-    public SadhanaActivityDefinitionResponse toDefinitionResponse(SadhanaActivity act) {
+    public SadhanaActivityDefinitionResponse toDefinitionResponse(
+            SadhanaActivity act, String groupCode, SadhanaScoringSpec spec) {
         List<String> allowed = act.getAllowedValues() == null || act.getAllowedValues().isBlank()
                 ? null
                 : Arrays.asList(act.getAllowedValues().split(","));
@@ -32,7 +34,12 @@ public class SadhanaMapper {
                 act.getUnit().name(),
                 allowed,
                 act.getMinValue(),
-                act.getMaxValue()
+                act.getMaxValue(),
+                spec.weeklyMaxMarks(act.getCode()),
+                spec.weeklyTarget(act.getCode(), groupCode),
+                spec.notDoneValue(act),
+                spec.slabs(act.getCode(), groupCode),
+                SadhanaScoringSpec.CONFIG_VERSION
         );
     }
 

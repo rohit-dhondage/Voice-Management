@@ -20,17 +20,17 @@ public interface SevaAssignmentRepository extends JpaRepository<SevaAssignment, 
 
     @Query("""
             SELECT a FROM SevaAssignment a
-            JOIN FETCH a.slot
+            LEFT JOIN FETCH a.slot
             WHERE a.id = :id
             """)
     Optional<SevaAssignment> findWithSlotById(@Param("id") UUID id);
 
     @Query("""
             SELECT a FROM SevaAssignment a
-            JOIN FETCH a.slot
+            LEFT JOIN FETCH a.slot
             WHERE a.centreId = :centreId
               AND a.assignmentDate BETWEEN :weekStart AND :weekEnd
-              AND a.status <> 'CANCELLED'
+              AND a.status <> 'RELEASED'
             ORDER BY a.assignmentDate ASC
             """)
     List<SevaAssignment> findWeeklyRoster(
@@ -40,4 +40,25 @@ public interface SevaAssignmentRepository extends JpaRepository<SevaAssignment, 
 
     long countBySlotIdAndAssignmentDateAndStatusIn(
             UUID slotId, LocalDate assignmentDate, Collection<SevaAssignmentStatus> statuses);
+
+    boolean existsByDevoteeIdAndAssignmentDateGreaterThanEqualAndStatusNot(
+            UUID devoteeId, LocalDate date, SevaAssignmentStatus status);
+
+    List<SevaAssignment> findByCentreIdAndAssignmentDateBetweenAndStatusNot(
+            UUID centreId, LocalDate start, LocalDate end, SevaAssignmentStatus status);
+
+    List<SevaAssignment> findByCentreIdAndAssignmentDateAndStatusNot(
+            UUID centreId, LocalDate date, SevaAssignmentStatus status);
+
+    List<SevaAssignment> findByDevoteeIdAndAssignmentDateBetweenAndStatusNot(
+            UUID devoteeId, LocalDate start, LocalDate end, SevaAssignmentStatus status);
+
+    long countBySevaIdAndAssignmentDateAndStatusNot(
+            UUID sevaId, LocalDate date, SevaAssignmentStatus status);
+
+    boolean existsByDevoteeIdAndSevaIdAndAssignmentDateAndStatusNot(
+            UUID devoteeId, UUID sevaId, LocalDate date, SevaAssignmentStatus status);
+
+    List<SevaAssignment> findBySevaIdAndAssignmentDateGreaterThanEqualAndStatusNot(
+            UUID sevaId, LocalDate date, SevaAssignmentStatus status);
 }

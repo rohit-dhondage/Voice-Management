@@ -65,6 +65,12 @@ public class User extends BaseAuditEntity {
     @Column(name = "active_im", nullable = false)
     private boolean activeIm = false;
 
+    @Column(name = "on_break", nullable = false)
+    private boolean onBreak = false;
+
+    @Column(name = "daily_sadhana_reminder_enabled", nullable = false)
+    private boolean dailySadhanaReminderEnabled = true;
+
     @Column(name = "profile_photo_url", length = 500)
     private String profilePhotoUrl;
 

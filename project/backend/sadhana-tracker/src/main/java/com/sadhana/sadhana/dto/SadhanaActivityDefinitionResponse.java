@@ -12,6 +12,11 @@ public record SadhanaActivityDefinitionResponse(
         String unit,
         List<String> allowedValues,
         Double minValue,
-        Double maxValue
+        Double maxValue,
+        double weeklyMaxMarks,
+        Double weeklyTarget,
+        Object notDoneValue,
+        List<SadhanaSlabResponse> slabs,
+        String configVersion
 ) {
 }

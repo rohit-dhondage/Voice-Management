@@ -329,8 +329,9 @@ public class SevaServiceImpl implements SevaService {
         if (!assignment.getDevoteeId().equals(actor.userId())) {
             throw new ForbiddenOperationException("FORBIDDEN", "You can only report completion for your own Seva.");
         }
-        if (assignment.getStatus() == SevaAssignmentStatus.CANCELLED
-                || assignment.getStatus() == SevaAssignmentStatus.VERIFIED) {
+        if (assignment.getStatus() == SevaAssignmentStatus.RELEASED
+                || assignment.getStatus() == SevaAssignmentStatus.VERIFIED
+                || assignment.getStatus() == SevaAssignmentStatus.LATE_VERIFIED) {
             throw new BusinessConflictException(
                     "INVALID_ASSIGNMENT_STATE", "Cannot report completion for assignment in state: " + assignment.getStatus());
         }
@@ -351,28 +352,32 @@ public class SevaServiceImpl implements SevaService {
                     "COMPLETION_ALREADY_REPORTED", "Completion has already been reported for this assignment.");
         }
 
-        boolean firstSubmission = report.getId() == null;
         report.setCentreId(assignment.getCentreId());
         report.setAssignmentId(assignmentId);
         report.setDevoteeId(devotee.getId());
         report.setCompleted(true);
         report.setReportedAt(now);
-        report.setVerificationStatus(isLate
+        SevaVerificationStatus nextStatus = isLate
                 ? SevaVerificationStatus.LATE_AWAITING_VERIFICATION
-                : SevaVerificationStatus.AWAITING_VERIFICATION);
+                : SevaVerificationStatus.AWAITING_VERIFICATION;
+        report.setVerificationStatus(nextStatus);
         report.setRemarks(trimToNull(request.remarks()));
         report.setRejectionReason(null);
 
-        assignment.setStatus(SevaAssignmentStatus.COMPLETED_REPORTED);
+        assignment.setStatus(isLate
+                ? SevaAssignmentStatus.LATE_AWAITING_VERIFICATION
+                : SevaAssignmentStatus.AWAITING_VERIFICATION);
+        if (!assignment.isOfferingAlertSent()) {
+            boolean sent = triggerOfferingNotificationIfEligible(assignment, devotee, now);
+            if (sent) {
+                assignment.setOfferingAlertSent(true);
+            }
+        }
         assignmentRepository.save(assignment);
         SevaCompletionReport saved = completionRepository.save(report);
 
         recordAudit("SEVA_ASSIGNMENT", assignmentId, "COMPLETION_REPORTED", devotee,
                 null, saved.getVerificationStatus().name(), saved.getRemarks());
-
-        if (firstSubmission) {
-            triggerOfferingNotificationIfEligible(assignment, devotee, now);
-        }
 
         return mapper.toCompletionResponse(saved);
     }
@@ -384,11 +389,11 @@ public class SevaServiceImpl implements SevaService {
                 .map(mapper::toCompletionResponse);
     }
 
-    private void triggerOfferingNotificationIfEligible(
+    private boolean triggerOfferingNotificationIfEligible(
             SevaAssignment assignment, User devotee, Instant reportedAt) {
         SevaCatalogueItem seva = catalogueRepository.findById(assignment.getSevaId()).orElse(null);
         if (seva == null || seva.getOfferingWindowType() == OfferingWindowType.NONE) {
-            return;
+            return false;
         }
 
         LocalTime istTime = reportedAt.atZone(IstTimeUtil.IST_ZONE).toLocalTime();
@@ -407,7 +412,9 @@ public class SevaServiceImpl implements SevaService {
                     "SEVA_COMPLETION",
                     false
             );
+            return true;
         }
+        return false;
     }
 
     private void ensureEligibleForSeva(User user) {

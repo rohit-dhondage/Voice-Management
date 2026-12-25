@@ -47,11 +47,9 @@ public class WorkbookSadhanaScoringEngine implements SadhanaScoringEngine {
             case "COMMON_COUNSELLOR_CLASS" -> Boolean.parseBoolean(normalizedValue) ? 10.0 : 0.0;
             case "MANGAL_ARTI_NA_TA", "MORNING_CLASS" -> scoreAttendance(normalizedValue);
             case "SHIKSHASHTAKAM_REPORTING" -> scoreShikshashtakam(normalizedValue);
-            case "STUDY_HOURS" -> scoreStudyHours(Double.parseDouble(normalizedValue));
-            case "COLLEGE_CLASS_BUNKS" -> -10.0 * Integer.parseInt(normalizedValue);
-            case "COLLEGE_CLASS_SLEEPS" -> -5.0 * Integer.parseInt(normalizedValue);
+            case "STUDY_HOURS" -> scoreStudyHours(groupCode, Double.parseDouble(normalizedValue));
             case "CLEANLINESS", "CLEANING_ALLOTTED_AREA" -> Boolean.parseBoolean(normalizedValue) ? 5.0 : 0.0;
-            case "SKILL_LEARNING" -> Boolean.parseBoolean(normalizedValue) ? 10.0 : 0.0;
+            case "SKILL_LEARNING" -> scoreSkillLearning(Integer.parseInt(normalizedValue));
             default -> 0.0;
         };
     }
@@ -159,10 +157,17 @@ public class WorkbookSadhanaScoringEngine implements SadhanaScoringEngine {
         };
     }
 
-    private double scoreStudyHours(double hours) {
-        double dailyTarget = 5.0;
+    private double scoreStudyHours(String groupCode, double hours) {
+        double weeklyTarget = "NAKULA".equalsIgnoreCase(groupCode) ? 13.0 : 30.0;
+        double dailyTarget = weeklyTarget / 7.0;
         double dailyMaxMarks = 55.0 / 7.0;
         return Math.min(hours / dailyTarget, 1.0) * dailyMaxMarks;
+    }
+
+    private double scoreSkillLearning(int minutes) {
+        double dailyTarget = 60.0 / 7.0;
+        double dailyMaxMarks = 10.0 / 7.0;
+        return Math.min(minutes / dailyTarget, 1.0) * dailyMaxMarks;
     }
 
     private String parseBoolean(SadhanaActivity activity, Object raw) {

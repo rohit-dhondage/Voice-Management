@@ -15,7 +15,7 @@ import java.time.temporal.TemporalAdjusters;
 public final class IstTimeUtil {
 
     public static final ZoneId IST_ZONE = ZoneId.of("Asia/Kolkata");
-    private static final LocalTime LOCK_TIME = LocalTime.of(23, 59, 59);
+    private static final LocalTime MIDNIGHT = LocalTime.MIDNIGHT;
 
     private IstTimeUtil() {
     }
@@ -44,11 +44,20 @@ public final class IstTimeUtil {
 
     /**
      * Returns the permanent lock instant for a Sadhana week:
-     * Monday following the week's Sunday at 23:59:59 IST.
+     * Tuesday following the week's Sunday at 00:00:00 IST (exclusive).
      */
     public static Instant weeklyLockDeadlineUtc(LocalDate weekStartMonday) {
-        LocalDate followingMonday = weekStartMonday.plusWeeks(1);
-        return ZonedDateTime.of(followingMonday, LOCK_TIME, IST_ZONE).toInstant();
+        LocalDate followingTuesday = weekStartMonday.plusWeeks(1).plusDays(1);
+        return ZonedDateTime.of(followingTuesday, MIDNIGHT, IST_ZONE).toInstant();
+    }
+
+    /**
+     * Returns the Seva week opening instant:
+     * Saturday before {@code weekStartMonday} at 00:00:00 IST.
+     */
+    public static Instant sevaWeekOpenAtUtc(LocalDate weekStartMonday) {
+        LocalDate saturday = weekStartMonday.minusDays(2);
+        return ZonedDateTime.of(saturday, MIDNIGHT, IST_ZONE).toInstant();
     }
 
     /**
@@ -56,7 +65,7 @@ public final class IstTimeUtil {
      */
     public static boolean isWeekLocked(LocalDate entryDate, Instant now) {
         LocalDate weekStart = weekStartMonday(entryDate);
-        return now.isAfter(weeklyLockDeadlineUtc(weekStart));
+        return !now.isBefore(weeklyLockDeadlineUtc(weekStart));
     }
 
     /**

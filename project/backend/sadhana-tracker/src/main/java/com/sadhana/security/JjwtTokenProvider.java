@@ -24,6 +24,7 @@ public class JjwtTokenProvider implements JwtTokenProvider {
     private static final String CLAIM_CENTRE_ID = "centreId";
     private static final String CLAIM_ROLE = "role";
     private static final String CLAIM_ACTIVE_IM = "activeIm";
+    private static final String CLAIM_LIMITED = "limited";
 
     private final JwtProperties jwtProperties;
     private final SecretKey signingKey;
@@ -44,6 +45,7 @@ public class JjwtTokenProvider implements JwtTokenProvider {
                 .claim(CLAIM_CENTRE_ID, user.centreId().toString())
                 .claim(CLAIM_ROLE, user.role())
                 .claim(CLAIM_ACTIVE_IM, user.activeIm())
+                .claim(CLAIM_LIMITED, user.limited())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiresAt))
                 .signWith(signingKey)
@@ -69,8 +71,9 @@ public class JjwtTokenProvider implements JwtTokenProvider {
             UUID centreId = UUID.fromString(claims.get(CLAIM_CENTRE_ID, String.class));
             String role = claims.get(CLAIM_ROLE, String.class);
             boolean activeIm = Boolean.TRUE.equals(claims.get(CLAIM_ACTIVE_IM, Boolean.class));
+            boolean limited = Boolean.TRUE.equals(claims.get(CLAIM_LIMITED, Boolean.class));
 
-            return Optional.of(new AuthenticatedUser(userId, centreId, role, activeIm));
+            return Optional.of(new AuthenticatedUser(userId, centreId, role, activeIm, limited));
         } catch (JwtException | IllegalArgumentException ex) {
             return Optional.empty();
         }

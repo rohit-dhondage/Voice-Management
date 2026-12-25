@@ -44,6 +44,7 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
+                                "/api/v1/app/config",
                                 "/api/v1/auth/otp/request",
                                 "/api/v1/auth/otp/verify",
                                 "/api/v1/auth/login",
@@ -52,10 +53,21 @@ public class SecurityConfig {
                                 "/api/v1/registrations/preachers",
                                 "/api/v1/registrations/options"
                         ).permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/centres", "/api/v1/groups").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/centres", "/api/v1/groups", "/api/v1/preachers/available").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/users/me/profile-photo").permitAll()
+                        .requestMatchers(
+                                "/api/v1/registrations/me/status",
+                                "/api/v1/registrations/me/resubmit",
+                                "/api/v1/auth/logout"
+                        ).hasAnyRole("DEVOTEE", "PREACHER", "LIMITED")
                         .requestMatchers("/api/v1/preacher/**").hasRole("PREACHER")
-                        .requestMatchers("/api/v1/im/dashboard", "/api/v1/im/seva/**").hasRole("IM")
-                        .anyRequest().authenticated())
+                        .requestMatchers(
+                                "/api/v1/im/dashboard",
+                                "/api/v1/im/seva/**",
+                                "/api/v1/im/devotees/**",
+                                "/api/v1/im/appointments/resign"
+                        ).hasRole("IM")
+                        .anyRequest().hasAnyRole("DEVOTEE", "PREACHER"))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

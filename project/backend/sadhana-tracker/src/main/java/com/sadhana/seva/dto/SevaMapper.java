@@ -58,7 +58,7 @@ public class SevaMapper {
                 a.getSevaId(),
                 a.getSevaName(),
                 a.getAssignmentDate(),
-                toSlotResponse(a.getSlot(), null),
+                a.getSlot() != null ? toSlotResponse(a.getSlot(), null) : null,
                 a.getStatus().name()
         );
     }

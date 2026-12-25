@@ -44,9 +44,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String token = header.substring(BEARER_PREFIX.length()).trim();
             jwtTokenProvider.parseAndValidate(token).ifPresent(user -> {
                 List<SimpleGrantedAuthority> authorities = new ArrayList<>();
-                authorities.add(new SimpleGrantedAuthority("ROLE_" + user.role()));
-                if (user.activeIm()) {
-                    authorities.add(new SimpleGrantedAuthority("ROLE_IM"));
+                if (user.limited()) {
+                    authorities.add(new SimpleGrantedAuthority("ROLE_LIMITED"));
+                } else {
+                    authorities.add(new SimpleGrantedAuthority("ROLE_" + user.role()));
+                    if (user.activeIm()) {
+                        authorities.add(new SimpleGrantedAuthority("ROLE_IM"));
+                    }
                 }
 
                 UsernamePasswordAuthenticationToken authentication =

@@ -10,6 +10,10 @@ public record AuthenticatedUser(
         UUID userId,
         UUID centreId,
         String role,
-        boolean activeIm
+        boolean activeIm,
+        boolean limited
 ) {
+    public AuthenticatedUser(UUID userId, UUID centreId, String role, boolean activeIm) {
+        this(userId, centreId, role, activeIm, false);
+    }
 }

@@ -175,4 +175,21 @@ public class CounsellorServiceImpl implements CounsellorService {
 
         return mapper.toResponse(changeRequestRepository.save(req));
     }
+
+    @Override
+    @Transactional
+    public void cancelChangeRequest(UUID devoteeId, UUID requestId) {
+        CounsellorChangeRequest req = changeRequestRepository.findWithDetailsById(requestId)
+                .orElseThrow(() -> new ResourceNotFoundException("CounsellorChangeRequest", requestId));
+        if (!req.getDevotee().getId().equals(devoteeId)) {
+            throw new ForbiddenOperationException(
+                    "NOT_REQUEST_OWNER", "You can only cancel your own counsellor change request.");
+        }
+        if (req.getStatus() != CounsellorChangeStatus.PENDING) {
+            throw new BusinessConflictException(
+                    "REQUEST_NOT_PENDING", "Only pending requests can be cancelled.");
+        }
+        req.setStatus(CounsellorChangeStatus.CANCELLED);
+        changeRequestRepository.save(req);
+    }
 }

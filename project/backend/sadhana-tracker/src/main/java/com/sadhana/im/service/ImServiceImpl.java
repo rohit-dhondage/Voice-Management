@@ -71,8 +71,10 @@ public class ImServiceImpl implements ImService {
 
     private static final List<SevaAssignmentStatus> ACTIVE_ASSIGNMENT_STATUSES = List.of(
             SevaAssignmentStatus.ASSIGNED,
-            SevaAssignmentStatus.COMPLETED_REPORTED,
-            SevaAssignmentStatus.VERIFIED
+            SevaAssignmentStatus.AWAITING_VERIFICATION,
+            SevaAssignmentStatus.VERIFIED,
+            SevaAssignmentStatus.LATE_AWAITING_VERIFICATION,
+            SevaAssignmentStatus.LATE_VERIFIED
     );
 
     private final ImAppointmentRepository appointmentRepository;
@@ -317,13 +319,15 @@ public class ImServiceImpl implements ImService {
         report.setVerifiedAt(Instant.now());
 
         if (decision.decision() == DecisionType.APPROVE) {
-            report.setVerificationStatus(wasLate ? SevaVerificationStatus.LATE_VERIFIED : SevaVerificationStatus.VERIFIED);
+            SevaVerificationStatus vs = wasLate ? SevaVerificationStatus.LATE_VERIFIED : SevaVerificationStatus.VERIFIED;
+            report.setVerificationStatus(vs);
             report.setRejectionReason(null);
-            assignment.setStatus(SevaAssignmentStatus.VERIFIED);
+            assignment.setStatus(wasLate ? SevaAssignmentStatus.LATE_VERIFIED : SevaAssignmentStatus.VERIFIED);
         } else {
-            report.setVerificationStatus(wasLate ? SevaVerificationStatus.LATE_REJECTED : SevaVerificationStatus.REJECTED);
+            SevaVerificationStatus vs = wasLate ? SevaVerificationStatus.LATE_REJECTED : SevaVerificationStatus.REJECTED;
+            report.setVerificationStatus(vs);
             report.setRejectionReason(decision.reason().trim());
-            assignment.setStatus(SevaAssignmentStatus.REJECTED);
+            assignment.setStatus(wasLate ? SevaAssignmentStatus.LATE_REJECTED : SevaAssignmentStatus.REJECTED);
 
             notificationService.notifyUser(
                     report.getDevoteeId(),

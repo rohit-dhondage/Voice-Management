@@ -5,20 +5,30 @@ import com.sadhana.auth.entity.OtpPurpose;
 import com.sadhana.auth.service.OtpService;
 import com.sadhana.common.exception.BusinessConflictException;
 import com.sadhana.common.exception.ResourceNotFoundException;
+import com.sadhana.common.exception.UnauthorizedException;
+import com.sadhana.common.util.IstTimeUtil;
+import com.sadhana.seva.entity.SevaAssignmentStatus;
+import com.sadhana.seva.repository.SevaAssignmentRepository;
 import com.sadhana.user.dto.AuditHistoryItemResponse;
 import com.sadhana.user.dto.MobileChangeRequest;
 import com.sadhana.user.dto.MobileChangeVerifyRequest;
+import com.sadhana.user.dto.NotificationSettingsRequest;
+import com.sadhana.user.dto.OnBreakToggleRequest;
+import com.sadhana.user.dto.ProfilePhotoUploadResponse;
 import com.sadhana.user.dto.UpdateUserProfileRequest;
 import com.sadhana.user.dto.UserProfileMapper;
 import com.sadhana.user.dto.UserProfileResponse;
 import com.sadhana.user.entity.User;
 import com.sadhana.user.entity.UserAuditHistory;
+import com.sadhana.user.entity.UserBreakPeriod;
 import com.sadhana.user.repository.UserAuditHistoryRepository;
+import com.sadhana.user.repository.UserBreakPeriodRepository;
 import com.sadhana.user.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Objects;
 import java.util.UUID;
@@ -30,17 +40,26 @@ public class UserServiceImpl implements UserService {
     private final UserAuditHistoryRepository auditHistoryRepository;
     private final UserProfileMapper mapper;
     private final OtpService otpService;
+    private final ProfilePhotoStorageService photoStorageService;
+    private final SevaAssignmentRepository sevaAssignmentRepository;
+    private final UserBreakPeriodRepository breakPeriodRepository;
 
     public UserServiceImpl(
             UserRepository userRepository,
             UserAuditHistoryRepository auditHistoryRepository,
             UserProfileMapper mapper,
-            OtpService otpService
+            OtpService otpService,
+            ProfilePhotoStorageService photoStorageService,
+            SevaAssignmentRepository sevaAssignmentRepository,
+            UserBreakPeriodRepository breakPeriodRepository
     ) {
         this.userRepository = userRepository;
         this.auditHistoryRepository = auditHistoryRepository;
         this.mapper = mapper;
         this.otpService = otpService;
+        this.photoStorageService = photoStorageService;
+        this.sevaAssignmentRepository = sevaAssignmentRepository;
+        this.breakPeriodRepository = breakPeriodRepository;
     }
 
     @Override
@@ -117,6 +136,74 @@ public class UserServiceImpl implements UserService {
         userRepository.save(user);
 
         recordAudit(user, "MOBILE_NUMBER_CHANGED", previousMobile, request.newMobileNumber());
+        return mapper.toProfileResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public NotificationSettingsRequest updateNotificationSettings(UUID userId, NotificationSettingsRequest request) {
+        User user = loadUserWithDetails(userId);
+        boolean enabled = Boolean.TRUE.equals(request.dailySadhanaReminderEnabled());
+        user.setDailySadhanaReminderEnabled(enabled);
+        userRepository.save(user);
+        return new NotificationSettingsRequest(enabled);
+    }
+
+    @Override
+    @Transactional
+    public ProfilePhotoUploadResponse uploadProfilePhoto(
+            UUID authenticatedUserId, String verificationToken, MultipartFile file) {
+        if (authenticatedUserId == null) {
+            if (verificationToken == null || verificationToken.isBlank()) {
+                throw new UnauthorizedException(
+                        "UNAUTHORIZED", "Bearer token or X-Verification-Token header is required.");
+            }
+            otpService.assertValidUnconsumedToken(verificationToken.trim(), OtpPurpose.REGISTRATION);
+            return new ProfilePhotoUploadResponse(photoStorageService.store(file));
+        }
+
+        User user = loadUserWithDetails(authenticatedUserId);
+        String previous = user.getProfilePhotoUrl();
+        String storedUrl = photoStorageService.store(file);
+        user.setProfilePhotoUrl(storedUrl);
+        userRepository.save(user);
+        recordAudit(user, "PROFILE_PHOTO_UPDATED", previous, storedUrl);
+        return new ProfilePhotoUploadResponse(storedUrl);
+    }
+
+    @Override
+    @Transactional
+    public UserProfileResponse toggleOnBreak(UUID userId, OnBreakToggleRequest request) {
+        User user = loadUserWithDetails(userId);
+        boolean targetBreak = Boolean.TRUE.equals(request.onBreak());
+        if (user.isOnBreak() == targetBreak) {
+            return mapper.toProfileResponse(user);
+        }
+
+        java.time.LocalDate todayIst = IstTimeUtil.todayIst();
+        if (targetBreak) {
+            boolean hasFutureSevas = sevaAssignmentRepository
+                    .existsByDevoteeIdAndAssignmentDateGreaterThanEqualAndStatusNot(
+                            userId, todayIst, SevaAssignmentStatus.RELEASED);
+            if (hasFutureSevas) {
+                throw new BusinessConflictException(
+                        "ACTIVE_FUTURE_SEVAS_EXIST",
+                        "Cannot turn On Break while holding booked Sevas from today onward. "
+                                + "Get a replacement or ask the IM to release them.");
+            }
+            user.setOnBreak(true);
+            breakPeriodRepository.save(new UserBreakPeriod(userId, todayIst));
+        } else {
+            user.setOnBreak(false);
+            breakPeriodRepository.findTopByUserIdAndEndDateIstIsNullOrderByStartDateIstDesc(userId)
+                    .ifPresent(period -> {
+                        period.setEndDateIst(todayIst);
+                        breakPeriodRepository.save(period);
+                    });
+        }
+
+        userRepository.save(user);
+        recordAudit(user, "ON_BREAK_TOGGLED", Boolean.toString(!targetBreak), Boolean.toString(targetBreak));
         return mapper.toProfileResponse(user);
     }
 

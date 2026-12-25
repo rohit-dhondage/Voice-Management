@@ -10,6 +10,10 @@ public record SadhanaWeekResponse(
         boolean locked,
         Instant lockedAt,
         double weeklyTotalScore,
+        double finalWeeklyPercentage,
+        String configVersion,
+        List<CategoryScoreSummaryResponse> categorySummaries,
+        List<WeeklyTargetProgressResponse> weeklyTargetProgress,
         List<SadhanaEntryResponse> entries
 ) {
 }

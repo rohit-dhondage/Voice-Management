@@ -6,5 +6,6 @@ package com.sadhana.counsellor.entity;
 public enum CounsellorChangeStatus {
     PENDING,
     APPROVED,
-    REJECTED
+    REJECTED,
+    CANCELLED
 }

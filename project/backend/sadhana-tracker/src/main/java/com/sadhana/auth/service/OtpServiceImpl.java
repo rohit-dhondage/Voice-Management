@@ -48,7 +48,8 @@ public class OtpServiceImpl implements OtpService {
                     if (now.isBefore(allowedAt)) {
                         long waitSeconds = ChronoUnit.SECONDS.between(now, allowedAt) + 1;
                         throw new RateLimitExceededException(
-                                "Please wait " + waitSeconds + " seconds before requesting another OTP.");
+                                "Please wait " + waitSeconds + " seconds before requesting another OTP.",
+                                waitSeconds);
                     }
                 });
 
@@ -114,7 +115,20 @@ public class OtpServiceImpl implements OtpService {
         return validateAndConsumeToken(verificationToken, purpose).getMobileNumber();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public void assertValidUnconsumedToken(String verificationToken, OtpPurpose purpose) {
+        validateTokenWithoutConsuming(verificationToken, purpose);
+    }
+
     private OtpVerification validateAndConsumeToken(String verificationToken, OtpPurpose purpose) {
+        OtpVerification record = validateTokenWithoutConsuming(verificationToken, purpose);
+        record.setVerificationTokenConsumed(true);
+        otpRepository.save(record);
+        return record;
+    }
+
+    private OtpVerification validateTokenWithoutConsuming(String verificationToken, OtpPurpose purpose) {
         Instant now = Instant.now();
         String tokenHash = TokenHashUtil.sha256Hex(verificationToken);
 
@@ -132,9 +146,6 @@ public class OtpServiceImpl implements OtpService {
             throw new UnauthorizedException(
                     "VERIFICATION_TOKEN_EXPIRED", "Verification token has expired. Please verify OTP again.");
         }
-
-        record.setVerificationTokenConsumed(true);
-        otpRepository.save(record);
         return record;
     }
 

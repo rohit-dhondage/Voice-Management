@@ -6,6 +6,9 @@ import com.sadhana.security.AuthenticatedUser;
 import com.sadhana.user.dto.AuditHistoryItemResponse;
 import com.sadhana.user.dto.MobileChangeRequest;
 import com.sadhana.user.dto.MobileChangeVerifyRequest;
+import com.sadhana.user.dto.NotificationSettingsRequest;
+import com.sadhana.user.dto.OnBreakToggleRequest;
+import com.sadhana.user.dto.ProfilePhotoUploadResponse;
 import com.sadhana.user.dto.UpdateUserProfileRequest;
 import com.sadhana.user.dto.UserProfileResponse;
 import com.sadhana.user.service.UserService;
@@ -19,12 +22,16 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * REST endpoints for the authenticated user's profile, history, and mobile change.
@@ -86,5 +93,37 @@ public class UserController {
         return ApiResponse.ok(
                 "Mobile number updated successfully",
                 userService.verifyMobileChange(currentUser.userId(), request));
+    }
+
+    @PutMapping("/notification-settings")
+    public ApiResponse<NotificationSettingsRequest> updateNotificationSettings(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @Valid @RequestBody NotificationSettingsRequest request
+    ) {
+        return ApiResponse.ok(
+                "Notification settings updated",
+                userService.updateNotificationSettings(currentUser.userId(), request));
+    }
+
+    @PostMapping("/profile-photo")
+    public ApiResponse<ProfilePhotoUploadResponse> uploadProfilePhoto(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestHeader(value = "X-Verification-Token", required = false) String verificationToken,
+            @RequestParam("file") MultipartFile file
+    ) {
+        UUID userId = currentUser != null ? currentUser.userId() : null;
+        return ApiResponse.ok(
+                "Profile photo uploaded successfully",
+                userService.uploadProfilePhoto(userId, verificationToken, file));
+    }
+
+    @PutMapping("/break")
+    public ApiResponse<UserProfileResponse> toggleOnBreak(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @Valid @RequestBody OnBreakToggleRequest request
+    ) {
+        return ApiResponse.ok(
+                "Break status updated",
+                userService.toggleOnBreak(currentUser.userId(), request));
     }
 }

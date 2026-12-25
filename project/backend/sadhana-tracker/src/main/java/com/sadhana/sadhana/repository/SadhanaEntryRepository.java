@@ -37,6 +37,8 @@ public interface SadhanaEntryRepository extends JpaRepository<SadhanaEntry, UUID
 
     Page<SadhanaEntry> findByUserIdOrderByEntryDateDesc(UUID userId, Pageable pageable);
 
+    List<SadhanaEntry> findByUserIdOrderByEntryDateAsc(UUID userId);
+
     List<SadhanaEntry> findByLockedFalseAndWeekStartDateLessThanEqual(LocalDate weekStartCutoff);
 
     List<SadhanaEntry> findByLockedTrueAndEntryDateBetween(LocalDate fromDate, LocalDate toDate);

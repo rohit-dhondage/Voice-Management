@@ -20,4 +20,6 @@ public interface CounsellorService {
     Page<CounsellorChangeResponse> listPendingForCounsellor(UUID counsellorId, Pageable pageable);
 
     CounsellorChangeResponse decideChangeRequest(UUID counsellorId, UUID requestId, DecisionRequest decision);
+
+    void cancelChangeRequest(UUID devoteeId, UUID requestId);
 }

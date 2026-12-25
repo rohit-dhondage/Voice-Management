@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -85,5 +86,14 @@ public class ResidenceStatusController {
         return ApiResponse.ok(
                 "Residence status decision recorded",
                 residenceStatusService.decideRequest(currentUser.userId(), id, decision));
+    }
+
+    @DeleteMapping("/residence-status-requests/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelRequest(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id
+    ) {
+        residenceStatusService.cancelRequest(currentUser.userId(), id);
     }
 }

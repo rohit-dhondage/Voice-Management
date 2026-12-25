@@ -5,6 +5,7 @@ import com.sadhana.common.exception.BusinessConflictException;
 import com.sadhana.common.exception.ForbiddenOperationException;
 import com.sadhana.common.exception.ResourceNotFoundException;
 import com.sadhana.common.util.IstTimeUtil;
+import com.sadhana.sadhana.dto.CategoryScoreSummaryResponse;
 import com.sadhana.sadhana.dto.SadhanaActivityDefinitionResponse;
 import com.sadhana.sadhana.dto.SadhanaActivityInput;
 import com.sadhana.sadhana.dto.SadhanaEntryCorrectRequest;
@@ -12,9 +13,12 @@ import com.sadhana.sadhana.dto.SadhanaEntryCreateRequest;
 import com.sadhana.sadhana.dto.SadhanaEntryResponse;
 import com.sadhana.sadhana.dto.SadhanaMapper;
 import com.sadhana.sadhana.dto.SadhanaScoreSummaryResponse;
+import com.sadhana.sadhana.dto.SadhanaStatsResponse;
 import com.sadhana.sadhana.dto.SadhanaWeekResponse;
+import com.sadhana.sadhana.dto.WeeklyTargetProgressResponse;
 import com.sadhana.sadhana.entity.ActivityValueType;
 import com.sadhana.sadhana.entity.SadhanaActivity;
+import com.sadhana.sadhana.entity.SadhanaCategory;
 import com.sadhana.sadhana.entity.SadhanaEntry;
 import com.sadhana.sadhana.entity.SadhanaEntryActivity;
 import com.sadhana.sadhana.entity.SadhanaEntryAudit;
@@ -32,9 +36,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -46,6 +53,7 @@ public class SadhanaServiceImpl implements SadhanaService {
     private final SadhanaEntryAuditRepository auditRepository;
     private final UserRepository userRepository;
     private final SadhanaScoringEngine scoringEngine;
+    private final SadhanaScoringSpec scoringSpec;
     private final SadhanaMapper mapper;
 
     public SadhanaServiceImpl(
@@ -54,6 +62,7 @@ public class SadhanaServiceImpl implements SadhanaService {
             SadhanaEntryAuditRepository auditRepository,
             UserRepository userRepository,
             SadhanaScoringEngine scoringEngine,
+            SadhanaScoringSpec scoringSpec,
             SadhanaMapper mapper
     ) {
         this.activityRepository = activityRepository;
@@ -61,14 +70,19 @@ public class SadhanaServiceImpl implements SadhanaService {
         this.auditRepository = auditRepository;
         this.userRepository = userRepository;
         this.scoringEngine = scoringEngine;
+        this.scoringSpec = scoringSpec;
         this.mapper = mapper;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<SadhanaActivityDefinitionResponse> listActivities() {
+    public List<SadhanaActivityDefinitionResponse> listActivities(UUID userId) {
+        User user = userRepository.findWithDetailsById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        String groupCode = user.getGroup() != null ? user.getGroup().getCode() : "ARJUNA";
         return activityRepository.findByActiveTrueOrderByDisplayOrderAsc().stream()
-                .map(mapper::toDefinitionResponse)
+                .filter(act -> scoringSpec.isApplicableToGroup(act.getCode(), groupCode))
+                .map(act -> mapper.toDefinitionResponse(act, groupCode, scoringSpec))
                 .toList();
     }
 
@@ -96,6 +110,24 @@ public class SadhanaServiceImpl implements SadhanaService {
                 .findFirst()
                 .orElse(locked ? IstTimeUtil.weeklyLockDeadlineUtc(normalizedStart) : null);
 
+        User user = userRepository.findWithDetailsById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        String groupCode = !entries.isEmpty()
+                ? entries.get(0).getGroupCode()
+                : (user.getGroup() != null ? user.getGroup().getCode() : "ARJUNA");
+
+        List<SadhanaActivity> activeActivities = activityRepository.findByActiveTrueOrderByDisplayOrderAsc().stream()
+                .filter(a -> scoringSpec.isApplicableToGroup(a.getCode(), groupCode))
+                .toList();
+        Map<String, SadhanaCategory> categoryByCode = activeActivities.stream()
+                .collect(Collectors.toMap(SadhanaActivity::getCode, SadhanaActivity::getCategory));
+
+        List<CategoryScoreSummaryResponse> categorySummaries =
+                scoringSpec.buildCategorySummaries(groupCode, entries, categoryByCode);
+        double finalWeeklyPercentage = scoringSpec.computeFinalWeeklyPercentage(categorySummaries);
+        List<WeeklyTargetProgressResponse> weeklyTargetProgress =
+                scoringSpec.buildWeeklyTargetProgress(groupCode, entries, activeActivities);
+
         double total = entries.stream().mapToDouble(SadhanaEntry::getCalculatedScore).sum();
         List<SadhanaEntryResponse> responseEntries = entries.stream()
                 .map(e -> mapper.toEntryResponse(e, typeMap))
@@ -107,6 +139,10 @@ public class SadhanaServiceImpl implements SadhanaService {
                 locked,
                 lockedAt,
                 mapper.roundTwoDecimals(total),
+                finalWeeklyPercentage,
+                SadhanaScoringSpec.CONFIG_VERSION,
+                categorySummaries,
+                weeklyTargetProgress,
                 responseEntries
         );
     }
@@ -133,7 +169,11 @@ public class SadhanaServiceImpl implements SadhanaService {
         }
 
         Instant now = Instant.now();
-        boolean weekAlreadyLocked = IstTimeUtil.isWeekLocked(request.entryDate(), now);
+        if (IstTimeUtil.isWeekLocked(request.entryDate(), now)) {
+            throw new BusinessConflictException(
+                    "WEEK_PERMANENTLY_LOCKED",
+                    "This Sadhana week is permanently locked (past Tuesday 00:00 IST) and cannot accept new entries.");
+        }
         double cardMarks = IstTimeUtil.isEligibleForCardFillingMarks(request.entryDate(), now) ? 5.0 : 0.0;
 
         String groupCode = user.getGroup().getCode();
@@ -148,8 +188,8 @@ public class SadhanaServiceImpl implements SadhanaService {
         entry.setSubmittedAt(now);
         entry.setCardFillingMarks(cardMarks);
         entry.setRemarks(request.remarks() != null ? request.remarks().trim() : null);
-        entry.setLocked(weekAlreadyLocked);
-        entry.setLockedAt(weekAlreadyLocked ? IstTimeUtil.weeklyLockDeadlineUtc(entry.getWeekStartDate()) : null);
+        entry.setLocked(false);
+        entry.setLockedAt(null);
 
         List<SadhanaEntryActivity> scoredActivities = scoreActivities(groupCode, request.activities(), activityMap);
         entry.replaceActivities(scoredActivities);
@@ -263,28 +303,97 @@ public class SadhanaServiceImpl implements SadhanaService {
         LocalDate todayIst = IstTimeUtil.todayIst();
         LocalDate currentWeekStart = IstTimeUtil.weekStartMonday(todayIst);
 
-        double currentWeekScore = entryRepository.findWeekEntriesWithActivities(userId, currentWeekStart)
-                .stream()
-                .mapToDouble(SadhanaEntry::getCalculatedScore)
-                .sum();
+        SadhanaWeekResponse currentWeek = getWeek(userId, currentWeekStart);
+        double currentWeekScore = currentWeek.finalWeeklyPercentage();
 
         LocalDate monthStart = todayIst.withDayOfMonth(1);
         LocalDate monthEnd = todayIst.withDayOfMonth(todayIst.lengthOfMonth());
         List<SadhanaEntry> lockedMonthEntries = entryRepository
                 .findByUserIdAndLockedTrueAndEntryDateBetween(userId, monthStart, monthEnd);
 
-        Map<LocalDate, Double> weeklyTotals = lockedMonthEntries.stream()
-                .collect(Collectors.groupingBy(
-                        SadhanaEntry::getWeekStartDate,
-                        Collectors.summingDouble(SadhanaEntry::getCalculatedScore)));
+        Map<String, SadhanaCategory> categoryByCode = activityRepository.findByActiveTrueOrderByDisplayOrderAsc()
+                .stream()
+                .collect(Collectors.toMap(SadhanaActivity::getCode, SadhanaActivity::getCategory));
 
-        double monthlyAverage = weeklyTotals.isEmpty()
+        Map<LocalDate, List<SadhanaEntry>> byWeek = lockedMonthEntries.stream()
+                .collect(Collectors.groupingBy(SadhanaEntry::getWeekStartDate));
+
+        double monthlyAverage = byWeek.isEmpty()
                 ? 0.0
-                : weeklyTotals.values().stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
+                : byWeek.values().stream()
+                        .mapToDouble(weekEntries -> {
+                            String grp = weekEntries.get(0).getGroupCode();
+                            return scoringSpec.computeFinalWeeklyPercentage(
+                                    scoringSpec.buildCategorySummaries(grp, weekEntries, categoryByCode));
+                        })
+                        .average()
+                        .orElse(0.0);
 
         return new SadhanaScoreSummaryResponse(
                 mapper.roundTwoDecimals(currentWeekScore),
                 mapper.roundTwoDecimals(monthlyAverage)
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SadhanaStatsResponse getMyStats(UUID userId) {
+        LocalDate todayIst = IstTimeUtil.todayIst();
+        List<SadhanaEntry> allEntries = entryRepository.findByUserIdOrderByEntryDateAsc(userId);
+        Set<LocalDate> filledDates = allEntries.stream()
+                .map(SadhanaEntry::getEntryDate)
+                .collect(Collectors.toSet());
+
+        int totalDaysFilled = filledDates.size();
+
+        int bestStreak = 0;
+        int run = 0;
+        LocalDate prev = null;
+        for (SadhanaEntry entry : allEntries) {
+            LocalDate d = entry.getEntryDate();
+            if (prev != null && d.equals(prev)) {
+                continue;
+            }
+            run = (prev != null && d.equals(prev.plusDays(1))) ? run + 1 : 1;
+            if (run > bestStreak) {
+                bestStreak = run;
+            }
+            prev = d;
+        }
+
+        int currentStreak = 0;
+        LocalDate cursor = filledDates.contains(todayIst)
+                ? todayIst
+                : (filledDates.contains(todayIst.minusDays(1)) ? todayIst.minusDays(1) : null);
+        while (cursor != null && filledDates.contains(cursor)) {
+            currentStreak++;
+            cursor = cursor.minusDays(1);
+        }
+
+        LocalDate monthStart = todayIst.withDayOfMonth(1);
+        int daysFilledInMonth = (int) filledDates.stream()
+                .filter(d -> !d.isBefore(monthStart) && !d.isAfter(todayIst))
+                .count();
+        int eligibleDaysInMonth = (int) ChronoUnit.DAYS.between(monthStart, todayIst) + 1;
+        double monthlyConsistency = eligibleDaysInMonth > 0
+                ? mapper.roundTwoDecimals((daysFilledInMonth * 100.0) / eligibleDaysInMonth)
+                : 0.0;
+
+        LocalDate prevMonthStart = monthStart.minusMonths(1);
+        LocalDate prevMonthEnd = monthStart.minusDays(1);
+        int prevMonthDaysFilled = (int) filledDates.stream()
+                .filter(d -> !d.isBefore(prevMonthStart) && !d.isAfter(prevMonthEnd))
+                .count();
+
+        return new SadhanaStatsResponse(
+                currentStreak,
+                bestStreak,
+                totalDaysFilled,
+                daysFilledInMonth,
+                eligibleDaysInMonth,
+                monthlyConsistency,
+                prevMonthDaysFilled,
+                todayIst
         );
     }
 
@@ -293,12 +402,22 @@ public class SadhanaServiceImpl implements SadhanaService {
             List<SadhanaActivityInput> inputs,
             Map<UUID, SadhanaActivity> activityMap
     ) {
+        Set<UUID> requiredIds = activityMap.values().stream()
+                .filter(a -> scoringSpec.isApplicableToGroup(a.getCode(), groupCode))
+                .map(SadhanaActivity::getId)
+                .collect(Collectors.toSet());
+        Set<UUID> submittedIds = new HashSet<>();
+
         List<SadhanaEntryActivity> result = new ArrayList<>();
         for (SadhanaActivityInput input : inputs) {
             SadhanaActivity def = activityMap.get(input.activityId());
             if (def == null) {
                 throw new ResourceNotFoundException("SadhanaActivity", input.activityId());
             }
+            if (!scoringSpec.isApplicableToGroup(def.getCode(), groupCode)) {
+                continue;
+            }
+            submittedIds.add(def.getId());
             String normalized = scoringEngine.validateAndNormalize(def, input.value());
             double marks = scoringEngine.calculateActivityMarks(groupCode, def, normalized);
 
@@ -309,6 +428,11 @@ public class SadhanaServiceImpl implements SadhanaService {
             item.setRawValue(normalized);
             item.setCalculatedMarks(marks);
             result.add(item);
+        }
+        if (!submittedIds.containsAll(requiredIds)) {
+            throw new BadRequestException(
+                    "PARTIAL_ENTRY_NOT_ALLOWED",
+                    "All applicable Sadhana activities must be submitted (use explicit notDoneValue when not performed).");
         }
         return result;
     }

@@ -1,20 +1,29 @@
 
-package main.java.com.sadhana.seva.Controller;
+package com.sadhana.seva.Controller;
 
+import com.sadhana.common.dto.DecisionRequest;
 import com.sadhana.common.response.ApiResponse;
 import com.sadhana.security.AuthenticatedUser;
+import com.sadhana.seva.dto.ReplacementCandidateResponse;
+import com.sadhana.seva.dto.ReplacementRequestCreate;
 import com.sadhana.seva.dto.SevaAssignmentChangeCreateRequest;
 import com.sadhana.seva.dto.SevaAssignmentResponse;
+import com.sadhana.seva.dto.SevaAvailabilityItemResponse;
+import com.sadhana.seva.dto.SevaBookingRequest;
 import com.sadhana.seva.dto.SevaCatalogueItemResponse;
 import com.sadhana.seva.dto.SevaChangeRequestResponse;
 import com.sadhana.seva.dto.SevaCompletionReportRequest;
 import com.sadhana.seva.dto.SevaCompletionResponse;
+import com.sadhana.seva.dto.SevaReplacementResponse;
 import com.sadhana.seva.dto.SevaRequestCreate;
 import com.sadhana.seva.dto.SevaRequestResponse;
 import com.sadhana.seva.dto.SevaRequestUpdate;
 import com.sadhana.seva.dto.SevaSlotResponse;
+import com.sadhana.seva.dto.SevaWeekStatusResponse;
+import com.sadhana.seva.dto.WeeklySevaProgressResponse;
 import com.sadhana.seva.dto.WeeklySevaRosterResponse;
 import com.sadhana.seva.service.SevaService;
+import com.sadhana.seva.service.SevaV2Service;
 import com.sadhana.user.dto.AuditHistoryItemResponse;
 
 import jakarta.validation.Valid;
@@ -37,9 +46,11 @@ import java.util.UUID;
 public class SevaController {
 
     private final SevaService sevaService;
+    private final SevaV2Service sevaV2Service;
 
-    public SevaController(SevaService sevaService) {
+    public SevaController(SevaService sevaService, SevaV2Service sevaV2Service) {
         this.sevaService = sevaService;
+        this.sevaV2Service = sevaV2Service;
     }
 
     // 1. Get Seva catalogue
@@ -202,5 +213,88 @@ public class SevaController {
                 sevaService.listMyCompletions(
                         currentUser.userId(),
                         PageRequest.of(page, size)));
+    }
+
+    // --- Seva v2 Endpoints (Direct Booking & Replacement) ---
+
+    @GetMapping("/weeks/{weekStartDate}/status")
+    public ApiResponse<SevaWeekStatusResponse> getWeekStatus(@PathVariable LocalDate weekStartDate) {
+        return ApiResponse.ok("Seva week status retrieved", sevaV2Service.getWeekStatus(weekStartDate));
+    }
+
+    @GetMapping("/availability")
+    public ApiResponse<List<SevaAvailabilityItemResponse>> getAvailability(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(required = false) LocalDate date) {
+        return ApiResponse.ok("Seva availability retrieved", sevaV2Service.getAvailability(currentUser, date));
+    }
+
+    @PostMapping("/bookings")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<SevaAssignmentResponse> bookSeva(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @Valid @RequestBody SevaBookingRequest request) {
+        return ApiResponse.ok("Seva booked successfully", sevaV2Service.bookSeva(currentUser, request));
+    }
+
+    @GetMapping("/me/weekly-progress")
+    public ApiResponse<WeeklySevaProgressResponse> getMyWeeklyProgress(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(required = false) LocalDate weekStartDate) {
+        return ApiResponse.ok("Weekly Seva progress retrieved",
+                sevaV2Service.getMyWeeklyProgress(currentUser, weekStartDate));
+    }
+
+    @GetMapping("/assignments/{id}/replacement-candidates")
+    public ApiResponse<List<ReplacementCandidateResponse>> getReplacementCandidates(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id) {
+        return ApiResponse.ok("Replacement candidates retrieved",
+                sevaV2Service.getReplacementCandidates(currentUser, id));
+    }
+
+    @PostMapping("/assignments/{id}/replacement-requests")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<SevaReplacementResponse> createReplacementRequest(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id,
+            @Valid @RequestBody ReplacementRequestCreate request) {
+        return ApiResponse.ok("Replacement request sent",
+                sevaV2Service.createReplacementRequest(currentUser, id, request));
+    }
+
+    @GetMapping("/replacement-requests/incoming")
+    public ApiResponse<List<SevaReplacementResponse>> listIncomingReplacements(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ApiResponse.paginated("Incoming replacement requests retrieved",
+                sevaV2Service.listIncomingReplacements(currentUser, PageRequest.of(page, size)));
+    }
+
+    @GetMapping("/replacement-requests/outgoing")
+    public ApiResponse<List<SevaReplacementResponse>> listOutgoingReplacements(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
+        return ApiResponse.paginated("Outgoing replacement requests retrieved",
+                sevaV2Service.listOutgoingReplacements(currentUser, PageRequest.of(page, size)));
+    }
+
+    @PostMapping("/replacement-requests/{id}/decision")
+    public ApiResponse<SevaReplacementResponse> decideReplacementRequest(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id,
+            @Valid @RequestBody DecisionRequest decision) {
+        return ApiResponse.ok("Replacement decision recorded",
+                sevaV2Service.decideReplacementRequest(currentUser, id, decision));
+    }
+
+    @PostMapping("/replacement-requests/{id}/cancel")
+    public ApiResponse<SevaReplacementResponse> cancelReplacementRequest(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id) {
+        return ApiResponse.ok("Replacement request cancelled",
+                sevaV2Service.cancelReplacementRequest(currentUser, id));
     }
 }

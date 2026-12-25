@@ -44,4 +44,11 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     long countByCentreIdAndResidenceStatusAndAccountStatus(
             UUID centreId, ResidenceStatus residenceStatus, AccountStatus accountStatus);
+
+    java.util.List<User> findByCentreIdAndRoleAndAccountStatusAndResidenceStatus(
+            UUID centreId, UserRole role, AccountStatus accountStatus, ResidenceStatus residenceStatus);
+
+    java.util.List<User> findByCounsellorIdOrderByFullNameAsc(UUID counsellorId);
+
+    java.util.List<User> findByCentreIdAndRoleOrderByFullNameAsc(UUID centreId, UserRole role);
 }

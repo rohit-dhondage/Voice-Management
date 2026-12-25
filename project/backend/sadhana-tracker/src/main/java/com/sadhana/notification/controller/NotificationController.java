@@ -1,4 +1,4 @@
-package main.java.com.sadhana.notification.controller;
+package com.sadhana.notification.controller;
 
 import com.sadhana.common.response.ApiResponse;
 import com.sadhana.notification.dto.FcmTokenDeleteRequest;
