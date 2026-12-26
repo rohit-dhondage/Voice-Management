@@ -5,7 +5,7 @@ package com.sadhana.sadhana.dto;
  */
 public record CategoryScoreSummaryResponse(
         String category,
-        double earnedMarks,
+        double marksObtained,
         double maxMarks,
         double percentage
 ) {

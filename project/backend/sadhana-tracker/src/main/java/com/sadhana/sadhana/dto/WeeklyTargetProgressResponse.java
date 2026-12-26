@@ -6,9 +6,9 @@ package com.sadhana.sadhana.dto;
 public record WeeklyTargetProgressResponse(
         String activityCode,
         String activityName,
-        double actualValue,
-        double targetValue,
-        double earnedMarks,
+        double totalSoFar,
+        double weeklyTarget,
+        double marksSoFar,
         double maxMarks
 ) {
 }
