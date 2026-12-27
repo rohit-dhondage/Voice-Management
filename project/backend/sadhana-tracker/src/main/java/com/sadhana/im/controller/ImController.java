@@ -3,6 +3,7 @@ package com.sadhana.im.controller;
 import com.sadhana.common.dto.DecisionRequest;
 import com.sadhana.common.response.ApiResponse;
 import com.sadhana.im.dto.CustomSevaCreateRequest;
+import com.sadhana.im.dto.CustomSevaUpdateRequest;
 import com.sadhana.im.dto.ImAppointmentCreateRequest;
 import com.sadhana.im.dto.ImAppointmentResponse;
 import com.sadhana.im.dto.ImAppointmentTerminateRequest;
@@ -286,6 +287,16 @@ public class ImController {
             @Valid @RequestBody CustomSevaCreateRequest request
     ) {
         return ApiResponse.ok("Custom Seva created", imV2Service.createCustomSeva(currentUser, request));
+    }
+
+    @PreAuthorize("hasRole('IM')")
+    @PatchMapping("/seva/custom/{id}")
+    public ApiResponse<SevaCatalogueItemResponse> updateCustomSeva(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID id,
+            @Valid @RequestBody CustomSevaUpdateRequest request
+    ) {
+        return ApiResponse.ok("Custom Seva updated", imV2Service.updateCustomSeva(currentUser, id, request));
     }
 
     @PreAuthorize("hasRole('IM')")

@@ -6,6 +6,7 @@ import com.sadhana.common.exception.ForbiddenOperationException;
 import com.sadhana.common.exception.ResourceNotFoundException;
 import com.sadhana.common.util.IstTimeUtil;
 import com.sadhana.im.dto.CustomSevaCreateRequest;
+import com.sadhana.im.dto.CustomSevaUpdateRequest;
 import com.sadhana.im.dto.ImAppointmentResponse;
 import com.sadhana.im.dto.ImAppointmentTerminateRequest;
 import com.sadhana.im.dto.ImDevoteeItemResponse;
@@ -162,6 +163,36 @@ public class ImV2ServiceImpl implements ImV2Service {
         item.setCustom(true);
         item.setCustomDate(request.sevaDate());
         item.setCreatedByUserId(im.getId());
+        return sevaMapper.toCatalogueResponse(catalogueRepository.save(item));
+    }
+
+    @Override
+    @Transactional
+    public SevaCatalogueItemResponse updateCustomSeva(
+            AuthenticatedUser imUser, UUID sevaId, CustomSevaUpdateRequest request) {
+        User im = requireActiveIm(imUser);
+        SevaCatalogueItem item = catalogueRepository
+                .findByIdAndCentreIdAndActiveTrue(sevaId, im.getCentre().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("SevaCatalogueItem", sevaId));
+        if (!item.isCustom()) {
+            throw new BadRequestException("NOT_CUSTOM_SEVA", "Only custom Sevas can be edited via this endpoint.");
+        }
+        if (request.name() != null && !request.name().isBlank()) {
+            item.setName(request.name().trim());
+        }
+        if (request.dates() != null && !request.dates().isEmpty()) {
+            LocalDate firstDate = request.dates().get(0);
+            if (firstDate.isBefore(IstTimeUtil.todayIst())) {
+                throw new BadRequestException("PAST_DATE_NOT_ALLOWED", "Custom Seva date cannot be in the past.");
+            }
+            item.setCustomDate(firstDate);
+        }
+        if (request.capacity() != null) {
+            item.setCapacityPerDay(request.capacity());
+        }
+        if (request.active() != null) {
+            item.setActive(request.active());
+        }
         return sevaMapper.toCatalogueResponse(catalogueRepository.save(item));
     }
 

@@ -237,6 +237,9 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
             }
         }
 
+        if (pageable == null || pageable.isUnpaged()) {
+            return new PageImpl<>(all);
+        }
         int start = (int) pageable.getOffset();
         if (start >= all.size()) return new PageImpl<>(List.of(), pageable, all.size());
         int end = Math.min(start + pageable.getPageSize(), all.size());
@@ -404,6 +407,9 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
                         || u.getMobileNumber().contains(q))
                 .map(userProfileMapper::toProfileResponse)
                 .toList();
+        if (pageable == null || pageable.isUnpaged()) {
+            return new PageImpl<>(matched);
+        }
         int start = (int) pageable.getOffset();
         if (start >= matched.size()) return new PageImpl<>(List.of(), pageable, matched.size());
         int end = Math.min(start + pageable.getPageSize(), matched.size());
@@ -552,6 +558,9 @@ public class AdminConsoleServiceImpl implements AdminConsoleService {
                 .filter(a -> from == null || !a.getCreatedAt().isBefore(from))
                 .filter(a -> to == null || !a.getCreatedAt().isAfter(to))
                 .toList();
+        if (pageable == null || pageable.isUnpaged()) {
+            return new PageImpl<>(filtered);
+        }
         int start = (int) pageable.getOffset();
         if (start >= filtered.size()) return new PageImpl<>(List.of(), pageable, filtered.size());
         int end = Math.min(start + pageable.getPageSize(), filtered.size());

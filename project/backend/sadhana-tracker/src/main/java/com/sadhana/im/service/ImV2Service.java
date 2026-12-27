@@ -1,6 +1,7 @@
 package com.sadhana.im.service;
 
 import com.sadhana.im.dto.CustomSevaCreateRequest;
+import com.sadhana.im.dto.CustomSevaUpdateRequest;
 import com.sadhana.im.dto.ImAppointmentResponse;
 import com.sadhana.im.dto.ImAppointmentTerminateRequest;
 import com.sadhana.im.dto.ImDevoteeItemResponse;
@@ -29,6 +30,8 @@ public interface ImV2Service {
     ImDevoteeItemResponse endDevoteeBreak(AuthenticatedUser imUser, UUID devoteeId);
 
     SevaCatalogueItemResponse createCustomSeva(AuthenticatedUser imUser, CustomSevaCreateRequest request);
+
+    SevaCatalogueItemResponse updateCustomSeva(AuthenticatedUser imUser, UUID sevaId, CustomSevaUpdateRequest request);
 
     void deleteCustomSeva(AuthenticatedUser imUser, UUID sevaId);
 
