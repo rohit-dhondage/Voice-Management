@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
 import '../../../core/network/app_failure.dart';
 import '../../../core/network/problem_detail.dart';
 import '../../../core/session/session_models.dart';
+import '../../profile/domain/profile_models.dart';
 import '../domain/registration_models.dart';
+import 'dio_registration_repository.dart';
 import 'registration_dtos.dart';
 import 'registration_repository.dart';
 
@@ -150,6 +154,34 @@ class MockRegistrationRepository implements RegistrationRepository {
   }
 
   @override
+  Future<RegistrationResult<RegistrationStatusRecord>> submitPreacherOnboarding(
+    PreacherOnboardingRequestDto request,
+  ) async {
+    await _delay();
+    if (request.verificationToken.trim().isEmpty ||
+        request.fullName.trim().length < 2 ||
+        request.centreId.trim().isEmpty) {
+      return RegistrationError<RegistrationStatusRecord>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Validation Failed',
+            status: 400,
+            detail: 'OTP verification, full name, and centre are required.',
+          ),
+        ),
+      );
+    }
+    final record = RegistrationStatusRecord(
+      id: '40000000-0000-4000-8000-000000000099',
+      status: RegistrationWorkflowStatus.pending,
+      submittedAt: _clock().toUtc(),
+    );
+    _currentStatus = record;
+    return RegistrationSuccess<RegistrationStatusRecord>(record);
+  }
+
+  @override
   Future<RegistrationResult<RegistrationStatusRecord>> fetchMyStatus() async {
     await _delay();
     final record = _currentStatus ??
@@ -184,6 +216,43 @@ class MockRegistrationRepository implements RegistrationRepository {
     );
     _currentStatus = record;
     return RegistrationSuccess<RegistrationStatusRecord>(record);
+  }
+
+  @override
+  Future<RegistrationResult<String>> uploadProfilePhoto({
+    required Uint8List bytes,
+    required String filename,
+    required String contentType,
+    String? verificationToken,
+  }) async {
+    await _delay();
+    final validationError = validateProfilePhotoUpload(
+      bytes: bytes,
+      contentType: contentType,
+    );
+    if (validationError != null) {
+      return RegistrationError<String>(validationError);
+    }
+    return RegistrationSuccess<String>(
+      'https://mock.storage.local/profile-photos/$filename',
+    );
+  }
+
+  @override
+  Future<RegistrationResult<List<AuditHistoryItem>>> fetchRegistrationHistory(
+    String registrationId,
+  ) async {
+    await _delay();
+    return RegistrationSuccess<List<AuditHistoryItem>>(<AuditHistoryItem>[
+      AuditHistoryItem(
+        id: 'reg-hist-1',
+        action: 'SUBMITTED',
+        actorId: 'applicant',
+        actorName: _draft.fullName.isEmpty ? 'Applicant' : _draft.fullName,
+        newValue: 'PENDING',
+        timestamp: _clock().toUtc().subtract(const Duration(hours: 12)),
+      ),
+    ]);
   }
 
   @override

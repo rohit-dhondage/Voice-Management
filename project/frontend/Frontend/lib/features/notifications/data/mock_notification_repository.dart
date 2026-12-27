@@ -27,7 +27,7 @@ class MockNotificationRepository implements NotificationRepository {
         id: 'notif-1',
         title: 'Sadhana Week Lock Reminder',
         body:
-            'Correction window closes Monday, 11:59 PM IST. Weekly scores lock permanently after the deadline.',
+            'Correction window closes Tuesday, 12:00 AM IST. Weekly scores lock permanently after the deadline.',
         type: 'SADHANA_DEADLINE',
         read: false,
         mandatory: true,

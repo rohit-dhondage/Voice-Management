@@ -12,7 +12,7 @@ class AppLoadingSkeleton extends StatefulWidget {
     super.key,
     this.width = double.infinity,
     required this.height,
-    this.borderRadius = AppRadius.md,
+    this.borderRadius = AppRadius.card,
     this.semanticLabel,
   });
 
@@ -122,7 +122,7 @@ class AppSkeletonList extends StatelessWidget {
         separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
         itemBuilder: (_, _) => AppLoadingSkeleton(
           height: itemHeight,
-          borderRadius: AppRadius.lg,
+          borderRadius: AppRadius.card,
         ),
       ),
     );

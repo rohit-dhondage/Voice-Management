@@ -35,21 +35,26 @@ class ProfileCounsellorSummary {
   final String? centreName;
 }
 
-/// Authenticated user profile matching `UserProfile` in `openapi.yaml` (v0.2.0).
+/// Authenticated user profile matching `UserProfile` in `openapi.yaml` (v0.5.0).
 /// Never exposes passwords, OTPs, or refresh tokens.
 class UserProfile {
   const UserProfile({
     required this.id,
     required this.uniqueId,
     required this.fullName,
-    required this.email,
+    this.email,
     required this.mobileNumber,
     required this.role,
+    this.isIm = false,
+    this.isCentreHead = false,
+    this.onBreak = false,
+    this.dailySadhanaReminderEnabled = true,
     this.centre,
     this.group,
     this.counsellor,
     required this.residenceStatus,
     required this.accountStatus,
+    this.rejectionReason,
     this.profilePhotoUrl,
     required this.createdAt,
   });
@@ -57,14 +62,19 @@ class UserProfile {
   final String id;
   final String uniqueId;
   final String fullName;
-  final String email;
+  final String? email;
   final String mobileNumber;
   final UserRole role;
+  final bool isIm;
+  final bool isCentreHead;
+  final bool onBreak;
+  final bool dailySadhanaReminderEnabled;
   final ProfileCentreSummary? centre;
   final ProfileGroupSummary? group;
   final ProfileCounsellorSummary? counsellor;
   final ResidenceStatus residenceStatus;
   final AccountStatus accountStatus;
+  final String? rejectionReason;
   final String? profilePhotoUrl;
   final DateTime createdAt;
 
@@ -83,6 +93,8 @@ class UserProfile {
     String? fullName,
     String? email,
     String? mobileNumber,
+    bool? dailySadhanaReminderEnabled,
+    bool? onBreak,
     String? profilePhotoUrl,
     bool clearProfilePhotoUrl = false,
   }) {
@@ -93,11 +105,17 @@ class UserProfile {
       email: email ?? this.email,
       mobileNumber: mobileNumber ?? this.mobileNumber,
       role: role,
+      isIm: isIm,
+      isCentreHead: isCentreHead,
+      onBreak: onBreak ?? this.onBreak,
+      dailySadhanaReminderEnabled:
+          dailySadhanaReminderEnabled ?? this.dailySadhanaReminderEnabled,
       centre: centre,
       group: group,
       counsellor: counsellor,
       residenceStatus: residenceStatus,
       accountStatus: accountStatus,
+      rejectionReason: rejectionReason,
       profilePhotoUrl: clearProfilePhotoUrl
           ? null
           : (profilePhotoUrl ?? this.profilePhotoUrl),
@@ -106,13 +124,14 @@ class UserProfile {
   }
 }
 
-/// Audit entry matching `AuditHistoryItem` in `openapi.yaml` (v0.2.0).
+/// Audit entry matching `AuditHistoryItem` in `openapi.yaml` (v0.5.0).
 class AuditHistoryItem {
   const AuditHistoryItem({
     required this.id,
     required this.action,
     required this.actorId,
     this.actorName,
+    this.actorType,
     this.previousValue,
     this.newValue,
     this.reason,
@@ -123,17 +142,20 @@ class AuditHistoryItem {
   final String action;
   final String actorId;
   final String? actorName;
+  /// `DEVOTEE`, `PREACHER`, `DEVELOPER`, `SYSTEM`, or `null`.
+  final String? actorType;
   final String? previousValue;
   final String? newValue;
   final String? reason;
   final DateTime timestamp;
 }
 
-/// Exact status enum from `CounsellorChangeRequestData.status`.
+/// Exact status enum from `CounsellorChangeRequestData.status` (v0.4.0).
 enum CounsellorChangeStatus {
   pending('PENDING', 'Pending Current Counsellor'),
   approved('APPROVED', 'Approved'),
-  rejected('REJECTED', 'Rejected');
+  rejected('REJECTED', 'Rejected'),
+  withdrawn('WITHDRAWN', 'Withdrawn');
 
   const CounsellorChangeStatus(this.apiValue, this.label);
 

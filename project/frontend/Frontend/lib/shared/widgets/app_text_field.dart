@@ -1,11 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_tokens.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Shared form text field built on theme tokens with required-field marking,
-/// inline validation errors, autofill hints, and clear read-only styling.
+/// Shared form text field built on dark-first layered surfaces and design tokens,
+/// with required-field marking, inline validation errors, and clear read-only style.
 class AppTextField extends StatelessWidget {
   const AppTextField({
     super.key,
@@ -75,7 +75,7 @@ class AppTextField extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
+          padding: const EdgeInsets.only(bottom: AppSpacing.xs),
           child: Semantics(
             label: isRequired ? '$label, required' : label,
             child: ExcludeSemantics(
@@ -120,7 +120,7 @@ class AppTextField extends StatelessWidget {
             helperText: helperText,
             errorText: errorText,
             fillColor: (enabled && !readOnly)
-                ? colorScheme.surface
+                ? colorScheme.surfaceContainerHigh
                 : colorScheme.surfaceContainerLow,
             prefixIcon: prefixIcon,
             suffixIcon: suffixIcon,

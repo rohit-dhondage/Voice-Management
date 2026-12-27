@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/config/app_env.dart';
 import '../../../core/constants/app_tokens.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
@@ -18,7 +20,14 @@ import 'login_controller.dart';
 /// - 5-minute OTP expiry countdown, 45-second resend cooldown.
 /// - Unlimited verification attempts (no lockout).
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    this.initialMobileDigits,
+    this.fromRegistration = false,
+  });
+
+  final String? initialMobileDigits;
+  final bool fromRegistration;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -29,6 +38,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final TextEditingController _otpController = TextEditingController();
   final FocusNode _mobileFocusNode = FocusNode();
   final FocusNode _otpFocusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    final initialMobile = widget.initialMobileDigits;
+    if (initialMobile != null && initialMobile.isNotEmpty) {
+      _mobileController.text = initialMobile;
+      if (widget.fromRegistration) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ref
+              .read(loginControllerProvider.notifier)
+              .startPostRegistrationOtpLogin(initialMobile);
+        });
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -118,28 +144,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: isOtpStep
-                          ? _OtpVerificationStep(
-                              state: state,
-                              otpController: _otpController,
-                              otpFocusNode: _otpFocusNode,
-                              onOtpChanged: controller.updateOtpDigits,
-                              onVerify: controller.verifyAndSignIn,
-                              onResend: () =>
-                                  controller.requestOtp(isResend: true),
-                              onChangeMobile: controller.changeMobileNumber,
-                            )
-                          : _MobileEntryStep(
-                              state: state,
-                              mobileController: _mobileController,
-                              mobileFocusNode: _mobileFocusNode,
-                              onMobileChanged: controller.updateMobileDigits,
-                              onSendOtp: controller.requestOtp,
-                            ),
-                    ),
+                  AppBentoCard(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: isOtpStep
+                        ? _OtpVerificationStep(
+                            state: state,
+                            otpController: _otpController,
+                            otpFocusNode: _otpFocusNode,
+                            onOtpChanged: controller.updateOtpDigits,
+                            onVerify: controller.verifyAndSignIn,
+                            onResend: () =>
+                                controller.requestOtp(isResend: true),
+                            onChangeMobile: controller.changeMobileNumber,
+                          )
+                        : _MobileEntryStep(
+                            state: state,
+                            mobileController: _mobileController,
+                            mobileFocusNode: _mobileFocusNode,
+                            onMobileChanged: controller.updateMobileDigits,
+                            onSendOtp: controller.requestOtp,
+                          ),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   Wrap(
@@ -161,8 +185,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  const _MockCredentialsCard(),
+                  if (kDebugMode && AppEnv.useMock) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    const _MockCredentialsCard(),
+                  ],
                 ],
               ),
             ),
@@ -182,45 +208,77 @@ class _LoginStepHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = context.textTheme;
     final colorScheme = context.colorScheme;
+    final accents = context.accentColors;
     final isOtpStep = step == LoginStep.otpVerification;
     final progress = isOtpStep ? 1.0 : 0.5;
+    final accent = isOtpStep ? accents.purple : accents.blue;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          label: isOtpStep ? 'Step 2 of 2' : 'Step 1 of 2',
-          child: Text(
-            isOtpStep ? 'Step 2 of 2' : 'Step 1 of 2',
-            style: textTheme.labelMedium?.copyWith(
-              color: colorScheme.primary,
+    return AppBentoCard(
+      accent: accent,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: accent.tint,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: accent.foreground.withValues(alpha: 0.3),
+                    width: AppBorder.hairline,
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  child: Icon(
+                    isOtpStep
+                        ? Icons.verified_user_outlined
+                        : Icons.self_improvement_outlined,
+                    size: 20,
+                    color: accent.foreground,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Semantics(
+                  label: isOtpStep ? 'Step 2 of 2' : 'Step 1 of 2',
+                  child: Text(
+                    isOtpStep ? 'Step 2 of 2' : 'Step 1 of 2',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: accent.foreground,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppProgressBar(
+            progress: progress,
+            color: accent.foreground,
+            semanticLabel: isOtpStep
+                ? 'Login progress: step 2 of 2'
+                : 'Login progress: step 1 of 2',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            isOtpStep ? 'Enter verification code' : 'VOICE Sadhana Tracker',
+            style: textTheme.headlineSmall,
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            isOtpStep
+                ? 'Enter the 6-digit OTP sent via SMS to verify your identity.'
+                : 'Sign in with your registered Indian mobile number using a one-time password.',
+            style: textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
             ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.full),
-          child: LinearProgressIndicator(
-            value: progress,
-            minHeight: AppSpacing.xxs,
-            backgroundColor: colorScheme.surfaceContainerHighest,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          isOtpStep ? 'Enter verification code' : 'VOICE Sadhana Tracker',
-          style: textTheme.headlineSmall,
-        ),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(
-          isOtpStep
-              ? 'Enter the 6-digit OTP sent via SMS to verify your identity.'
-              : 'Sign in with your registered Indian mobile number using a one-time password.',
-          style: textTheme.bodyMedium?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -446,7 +504,11 @@ class _FeedbackBanner extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.cardSm),
+          border: Border.all(
+            color: fg.withValues(alpha: 0.28),
+            width: AppBorder.hairline,
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),
@@ -479,35 +541,33 @@ class _MockCredentialsCard extends StatelessWidget {
     final textTheme = context.textTheme;
     final colorScheme = context.colorScheme;
 
-    return Card(
-      color: colorScheme.surfaceContainerLow,
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const AppStatusChip(
-              label: 'Mock Auth Mode',
-              tone: AppStatusTone.neutral,
-              icon: Icons.science_outlined,
+    return AppBentoCard(
+      radius: AppRadius.cardSm,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppStatusChip(
+            label: 'Mock Auth Mode',
+            tone: AppStatusTone.neutral,
+            icon: Icons.science_outlined,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'OTP: 123456 (any other 6 digits tests wrong-OTP retry)',
+            style: textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurface,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'OTP: 123456 (any other 6 digits tests wrong-OTP retry)',
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurface,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              '9876543210 Devotee • 9876543211 Preacher • 9876543212 IM\n'
-              '9876543213 Pending • 9876543214 Rejected\n'
-              '8888888888 Rate limit (429) • 9999999999 Offline',
-              style: textTheme.bodySmall,
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            '9876543210 Devotee • 9876543211 Preacher • 9876543212 IM\n'
+            '9876543213 Pending • 9876543214 Rejected\n'
+            '8888888888 Rate limit (429) • 9999999999 Offline',
+            style: textTheme.bodySmall,
+          ),
+        ],
       ),
     );
   }

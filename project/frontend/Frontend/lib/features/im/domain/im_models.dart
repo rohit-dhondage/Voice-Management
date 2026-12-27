@@ -1,29 +1,27 @@
 import '../../../core/network/app_failure.dart';
-import '../../seva/domain/seva_models.dart';
 
-/// Matches `ImDashboardData` in `openapi.yaml` (v0.2.0).
+/// Matches `ImDashboardData` in `openapi.yaml` (v0.4.0).
 class ImDashboardData {
   const ImDashboardData({
     required this.centreId,
-    required this.pendingRequestsCount,
+    required this.totalBookingsCount,
+    required this.pendingReplacementsCount,
     required this.pendingCompletionsCount,
-    required this.pendingChangeRequestsCount,
     required this.activeShortagesCount,
   });
 
   final String centreId;
-  final int pendingRequestsCount;
+  final int totalBookingsCount;
+  final int pendingReplacementsCount;
   final int pendingCompletionsCount;
-  final int pendingChangeRequestsCount;
   final int activeShortagesCount;
 }
 
-/// Matches `SevaShortageItem` in `openapi.yaml` (v0.2.0).
+/// Matches `SevaShortageItem` in `openapi.yaml` (v0.4.0).
 class SevaShortageItem {
   const SevaShortageItem({
     required this.sevaId,
     required this.sevaName,
-    required this.slot,
     required this.date,
     required this.requiredCount,
     required this.assignedCount,
@@ -32,14 +30,36 @@ class SevaShortageItem {
 
   final String sevaId;
   final String sevaName;
-  final SevaSlot slot;
   final DateTime date;
   final int requiredCount;
   final int assignedCount;
   final int shortageCount;
 }
 
-/// Matches `ImAppointmentData.status` (`x-proposed: true`).
+/// Matches `ImDevoteeLookupItem` in `openapi.yaml` (v0.4.0, proposed).
+class ImDevoteeLookupItem {
+  const ImDevoteeLookupItem({
+    required this.id,
+    required this.uniqueId,
+    required this.fullName,
+    required this.groupName,
+    required this.onBreak,
+    required this.weeklyRequired,
+    required this.weeklyBooked,
+    required this.weeklyVerified,
+  });
+
+  final String id;
+  final String uniqueId;
+  final String fullName;
+  final String groupName;
+  final bool onBreak;
+  final int weeklyRequired;
+  final int weeklyBooked;
+  final int weeklyVerified;
+}
+
+/// Matches `ImAppointmentData.status` in `openapi.yaml` (v0.4.0).
 enum ImAppointmentStatus {
   active('ACTIVE', 'Active'),
   ended('ENDED', 'Ended');
@@ -48,9 +68,16 @@ enum ImAppointmentStatus {
 
   final String apiValue;
   final String label;
+
+  static ImAppointmentStatus fromApi(String value) {
+    return ImAppointmentStatus.values.firstWhere(
+      (s) => s.apiValue == value,
+      orElse: () => ImAppointmentStatus.active,
+    );
+  }
 }
 
-/// Matches `ImAppointmentData` (`x-proposed: true`) in `openapi.yaml` (v0.2.0).
+/// Matches `ImAppointmentData` in `openapi.yaml` (v0.4.0).
 class ImAppointmentData {
   const ImAppointmentData({
     required this.id,

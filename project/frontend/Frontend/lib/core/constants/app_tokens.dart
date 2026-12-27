@@ -1,4 +1,4 @@
-/// Central design tokens for spacing, radii, elevation, durations,
+/// Central design tokens for spacing, radii, elevation, borders, durations,
 /// touch targets, and responsive breakpoints.
 ///
 /// Screens and widgets must read layout metrics from these tokens instead
@@ -10,8 +10,12 @@ abstract final class AppSpacing {
   static const double xs = 8;
   static const double sm = 12;
   static const double md = 16;
+  static const double cardPadding = 20;
   static const double lg = 24;
   static const double xl = 32;
+
+  /// Gap between bento tiles inside 2-column / multi-column grids.
+  static const double bentoGap = 12;
 }
 
 abstract final class AppRadius {
@@ -19,8 +23,30 @@ abstract final class AppRadius {
   static const double sm = 8;
   static const double md = 12;
   static const double lg = 16;
+
+  /// Bento card & panel radii (20–28 dp design language).
+  static const double cardSm = 20;
+  static const double card = 24;
+  static const double cardLg = 28;
   static const double xl = 24;
   static const double full = 999;
+}
+
+abstract final class AppBorder {
+  /// Subtle 1 dp border separating layered dark/light cards without shadows.
+  static const double hairline = 1;
+  static const double focused = 2;
+}
+
+abstract final class AppGlass {
+  /// Blur sigma reserved strictly for floating nav pill / rare overlays.
+  static const double blurSigma = 12;
+  static const double navPillHeight = 64;
+  static const double navPillHorizontalInset = 16;
+  static const double navPillBottomInset = 12;
+
+  /// Extra bottom scroll clearance so content is never covered by the floating pill.
+  static const double navScrollClearance = 96;
 }
 
 abstract final class AppElevation {

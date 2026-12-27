@@ -1,7 +1,27 @@
 import '../../../core/network/app_failure.dart';
 import '../../../core/session/session_models.dart';
 
-/// Matches `PreacherDashboardData` in `openapi.yaml` (v0.2.0).
+/// Relationship enum matching `GET /preacher/devotees` & `MonitoredDevoteeItem.relationship`
+/// in `openapi.yaml` (v0.4.0).
+enum DevoteeRelationship {
+  counselee('COUNSELEE', 'Counselee'),
+  resident('RESIDENT', 'Centre Resident'),
+  both('BOTH', 'Counselee & Resident');
+
+  const DevoteeRelationship(this.apiValue, this.label);
+
+  final String apiValue;
+  final String label;
+
+  static DevoteeRelationship fromApi(String? value) {
+    return DevoteeRelationship.values.firstWhere(
+      (r) => r.apiValue == value,
+      orElse: () => DevoteeRelationship.counselee,
+    );
+  }
+}
+
+/// Matches `PreacherDashboardData` in `openapi.yaml` (v0.4.0).
 class PreacherDashboardData {
   const PreacherDashboardData({
     required this.counseleeCount,
@@ -16,7 +36,7 @@ class PreacherDashboardData {
   final int pendingRequestsCount;
 }
 
-/// Matches `DevoteeSummary` in `openapi.yaml` (v0.2.0).
+/// Matches `DevoteeSummary` in `openapi.yaml` (v0.4.0).
 class DevoteeSummary {
   const DevoteeSummary({
     required this.id,
@@ -35,20 +55,57 @@ class DevoteeSummary {
   final ResidenceStatus residenceStatus;
 }
 
-/// Deduplicated view combining `counselees` and `centre-residents` per SRS 3.2.
-class MonitoredDevotee {
-  const MonitoredDevotee({
-    required this.devotee,
-    required this.isCounselee,
-    required this.isCentreResident,
+/// Matches `MonitoredDevoteeItem` returned by `GET /preacher/devotees`
+/// in `openapi.yaml` (v0.4.0).
+class MonitoredDevoteeItem {
+  const MonitoredDevoteeItem({
+    required this.id,
+    required this.uniqueId,
+    required this.fullName,
+    required this.centreName,
+    this.groupName,
+    required this.residenceStatus,
+    required this.accountStatus,
+    required this.relationship,
   });
 
-  final DevoteeSummary devotee;
-  final bool isCounselee;
-  final bool isCentreResident;
+  final String id;
+  final String uniqueId;
+  final String fullName;
+  final String centreName;
+  final String? groupName;
+  final ResidenceStatus residenceStatus;
+  final AccountStatus accountStatus;
+  final DevoteeRelationship relationship;
+
+  bool get isCounselee =>
+      relationship == DevoteeRelationship.counselee ||
+      relationship == DevoteeRelationship.both;
+
+  bool get isCentreResident =>
+      relationship == DevoteeRelationship.resident ||
+      relationship == DevoteeRelationship.both;
+
+  bool get isSuspended => accountStatus == AccountStatus.suspended;
+
+  MonitoredDevoteeItem copyWith({
+    ResidenceStatus? residenceStatus,
+    AccountStatus? accountStatus,
+  }) {
+    return MonitoredDevoteeItem(
+      id: id,
+      uniqueId: uniqueId,
+      fullName: fullName,
+      centreName: centreName,
+      groupName: groupName,
+      residenceStatus: residenceStatus ?? this.residenceStatus,
+      accountStatus: accountStatus ?? this.accountStatus,
+      relationship: relationship,
+    );
+  }
 }
 
-/// Matches `RegistrationSummary` in `openapi.yaml` (v0.2.0).
+/// Matches `RegistrationSummary` in `openapi.yaml` (v0.4.0).
 class PreacherRegistrationItem {
   const PreacherRegistrationItem({
     required this.id,
@@ -75,7 +132,7 @@ class PreacherRegistrationItem {
   final bool isPreacherOnboarding;
 }
 
-/// Matches `PreacherRequestData` in `openapi.yaml` (v0.2.0).
+/// Matches `PreacherRequestData` in `openapi.yaml` (v0.4.0).
 class PreacherRequestItem {
   const PreacherRequestItem({
     required this.id,
@@ -99,6 +156,31 @@ class PreacherRequestItem {
         'RESIDENCE_STATUS_CHANGE' => 'Residence Status Change',
         _ => requestType.replaceAll('_', ' '),
       };
+}
+
+/// Matches `ResidenceStatusChangeData` in `openapi.yaml` (v0.4.0).
+class ResidenceStatusChangeItem {
+  const ResidenceStatusChangeItem({
+    required this.id,
+    required this.userId,
+    required this.previousStatus,
+    required this.requestedStatus,
+    required this.status,
+    this.reason,
+    this.decisionReason,
+    this.reviewedAt,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String userId;
+  final ResidenceStatus previousStatus;
+  final ResidenceStatus requestedStatus;
+  final String status;
+  final String? reason;
+  final String? decisionReason;
+  final DateTime? reviewedAt;
+  final DateTime createdAt;
 }
 
 sealed class PreacherResult<T> {

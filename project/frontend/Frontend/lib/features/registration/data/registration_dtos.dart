@@ -36,6 +36,28 @@ class DevoteeRegistrationRequestDto {
       };
 }
 
+/// Request DTO matching `PreacherOnboardingRequest` in `openapi.yaml` (v0.4.0).
+class PreacherOnboardingRequestDto {
+  const PreacherOnboardingRequestDto({
+    required this.verificationToken,
+    required this.fullName,
+    this.email,
+    required this.centreId,
+  });
+
+  final String verificationToken;
+  final String fullName;
+  final String? email;
+  final String centreId;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'verificationToken': verificationToken,
+        'fullName': fullName,
+        if (email != null && email!.isNotEmpty) 'email': email,
+        'centreId': centreId,
+      };
+}
+
 /// Request DTO matching `DevoteeRegistrationResubmitRequest` in `openapi.yaml` (v0.2.0).
 class DevoteeRegistrationResubmitRequestDto {
   const DevoteeRegistrationResubmitRequestDto({
@@ -67,18 +89,22 @@ class DevoteeRegistrationResubmitRequestDto {
       };
 }
 
-/// Response DTO matching `RegistrationStatusData` in `openapi.yaml` (v0.2.0).
+/// Response DTO matching `RegistrationStatusData` in `openapi.yaml` (v0.5.0).
 class RegistrationStatusDataDto {
   const RegistrationStatusDataDto({
     required this.id,
     required this.status,
     required this.submittedAt,
+    this.applicantType = 'DEVOTEE',
+    this.reviewedByType,
     this.rejectionReason,
     this.reviewedAt,
   });
 
   final String id;
   final String status;
+  final String applicantType;
+  final String? reviewedByType;
   final String? rejectionReason;
   final DateTime submittedAt;
   final DateTime? reviewedAt;
@@ -88,6 +114,8 @@ class RegistrationStatusDataDto {
     return RegistrationStatusDataDto(
       id: json['id'] as String,
       status: json['status'] as String,
+      applicantType: json['applicantType'] as String? ?? 'DEVOTEE',
+      reviewedByType: json['reviewedByType'] as String?,
       rejectionReason: json['rejectionReason'] as String?,
       submittedAt: AppDateTimeUtils.parseUtcTimestamp(
         json['submittedAt'] as String,
@@ -101,6 +129,8 @@ class RegistrationStatusDataDto {
   RegistrationStatusRecord toDomain() => RegistrationStatusRecord(
         id: id,
         status: RegistrationWorkflowStatus.fromApi(status),
+        applicantType: applicantType,
+        reviewedByType: reviewedByType,
         rejectionReason: rejectionReason,
         submittedAt: submittedAt,
         reviewedAt: reviewedAt,

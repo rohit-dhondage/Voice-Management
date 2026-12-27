@@ -1,123 +1,312 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Single source of truth for ALL colour tokens (PLACEHOLDER palette).
+/// Single source of truth for ALL colour tokens (dark-first placeholder palette).
 ///
-/// The final brand palette is not yet decided. Swap hex values in this file
-/// only — no screen or widget should hardcode colour values.
+/// Swap hex values in this file only — no screen or widget should hardcode
+/// colour values.
 ///
-/// All text/background pairs are selected to meet WCAG AA contrast
-/// (>= 4.5:1 for normal text, >= 3:1 for large text and UI components)
-/// in both light and dark modes.
+/// Contrast rules:
+/// - All normal text/background pairs target WCAG AA (>= 4.5:1).
+/// - All large text, UI borders, and graphic indicators target >= 3:1.
+/// - Category accents are kept strictly separate from semantic status colours.
 abstract final class AppPalette {
-  // Light placeholder tokens
-  static const Color lightPrimary = Color(0xFF2B4C7E);
-  static const Color lightOnPrimary = Color(0xFFFFFFFF);
-  static const Color lightPrimaryContainer = Color(0xFFDDE7F5);
-  static const Color lightOnPrimaryContainer = Color(0xFF122645);
+  // ---------------------------------------------------------------------------
+  // DARK-FIRST NEUTRAL BASE (primary look)
+  // ---------------------------------------------------------------------------
+  static const Color darkBackground = Color(0xFF0B0B0F); // near-black, not #000
+  static const Color darkSurface = Color(0xFF16161B);
+  static const Color darkSurfaceContainerLowest = Color(0xFF0E0E13);
+  static const Color darkSurfaceContainerLow = Color(0xFF131318);
+  static const Color darkSurfaceContainer = Color(0xFF191920);
+  static const Color darkSurfaceContainerHigh = Color(0xFF1C1C22);
+  static const Color darkSurfaceContainerHighest = Color(0xFF25252E);
 
-  static const Color lightSecondary = Color(0xFF4E6254);
-  static const Color lightOnSecondary = Color(0xFFFFFFFF);
-  static const Color lightSecondaryContainer = Color(0xFFDFECE2);
-  static const Color lightOnSecondaryContainer = Color(0xFF162B1C);
+  static const Color darkOnSurface = Color(0xFFF4F5F7);
+  static const Color darkOnSurfaceVariant = Color(0xFFB4B9C6);
+  static const Color darkOutline = Color(0xFF4F5464);
+  static const Color darkOutlineVariant = Color(0xFF272732);
 
-  static const Color lightTertiary = Color(0xFF6B536D);
-  static const Color lightOnTertiary = Color(0xFFFFFFFF);
-  static const Color lightTertiaryContainer = Color(0xFFF0E1F2);
-  static const Color lightOnTertiaryContainer = Color(0xFF2A182B);
+  // High-contrast monochrome primary CTA on dark (white pill, dark text)
+  static const Color darkPrimary = Color(0xFFFFFFFF);
+  static const Color darkOnPrimary = Color(0xFF0B0B0F);
+  static const Color darkPrimaryContainer = Color(0xFF262A36);
+  static const Color darkOnPrimaryContainer = Color(0xFFF4F5F7);
 
-  static const Color lightBackground = Color(0xFFF7F8FA);
+  static const Color darkSecondary = Color(0xFF7CB8FF);
+  static const Color darkOnSecondary = Color(0xFF061B33);
+  static const Color darkSecondaryContainer = Color(0xFF12253A);
+  static const Color darkOnSecondaryContainer = Color(0xFFD6E9FF);
+
+  static const Color darkTertiary = Color(0xFFC4A1FF);
+  static const Color darkOnTertiary = Color(0xFF22103E);
+  static const Color darkTertiaryContainer = Color(0xFF251A38);
+  static const Color darkOnTertiaryContainer = Color(0xFFEBDFFF);
+
+  // Semantic status tokens (separate from category accents)
+  static const Color darkError = Color(0xFFFF8F8A);
+  static const Color darkOnError = Color(0xFF3E0B0A);
+  static const Color darkErrorContainer = Color(0xFF331719);
+  static const Color darkOnErrorContainer = Color(0xFFFFCFCB);
+
+  static const Color darkSuccess = Color(0xFF6BE09D);
+  static const Color darkOnSuccess = Color(0xFF082E18);
+  static const Color darkSuccessContainer = Color(0xFF12281D);
+  static const Color darkOnSuccessContainer = Color(0xFFC7F5D9);
+
+  static const Color darkWarning = Color(0xFFFFC971);
+  static const Color darkOnWarning = Color(0xFF362000);
+  static const Color darkWarningContainer = Color(0xFF2F2312);
+  static const Color darkOnWarningContainer = Color(0xFFFFE5B8);
+
+  static const Color darkInfo = Color(0xFF7CC2FF);
+  static const Color darkOnInfo = Color(0xFF07233B);
+  static const Color darkInfoContainer = Color(0xFF112336);
+  static const Color darkOnInfoContainer = Color(0xFFCDE7FF);
+
+  static const Color darkNeutralContainer = Color(0xFF23232C);
+  static const Color darkOnNeutralContainer = Color(0xFFE4E7EE);
+
+  static const Color darkSkeletonBase = Color(0xFF1B1B22);
+  static const Color darkSkeletonHighlight = Color(0xFF272731);
+
+  // ---------------------------------------------------------------------------
+  // MATCHING LIGHT THEME BASE
+  // ---------------------------------------------------------------------------
+  static const Color lightBackground = Color(0xFFF5F5F8);
   static const Color lightSurface = Color(0xFFFFFFFF);
   static const Color lightSurfaceContainerLowest = Color(0xFFFFFFFF);
-  static const Color lightSurfaceContainerLow = Color(0xFFF4F6F9);
-  static const Color lightSurfaceContainer = Color(0xFFECEFF4);
-  static const Color lightSurfaceContainerHigh = Color(0xFFE5E9F0);
-  static const Color lightSurfaceContainerHighest = Color(0xFFDCE1EA);
+  static const Color lightSurfaceContainerLow = Color(0xFFF0F1F5);
+  static const Color lightSurfaceContainer = Color(0xFFECEEF3);
+  static const Color lightSurfaceContainerHigh = Color(0xFFE5E7EE);
+  static const Color lightSurfaceContainerHighest = Color(0xFFDCDEE7);
 
-  static const Color lightOnSurface = Color(0xFF1A1C1E);
-  static const Color lightOnSurfaceVariant = Color(0xFF535860);
-  static const Color lightOutline = Color(0xFF707680);
-  static const Color lightOutlineVariant = Color(0xFFD5D9E0);
+  static const Color lightOnSurface = Color(0xFF111318);
+  static const Color lightOnSurfaceVariant = Color(0xFF525866);
+  static const Color lightOutline = Color(0xFF787F8F);
+  static const Color lightOutlineVariant = Color(0xFFE1E3EB);
 
+  // High-contrast monochrome primary CTA on light (near-black pill, white text)
+  static const Color lightPrimary = Color(0xFF111318);
+  static const Color lightOnPrimary = Color(0xFFFFFFFF);
+  static const Color lightPrimaryContainer = Color(0xFFE7E9F0);
+  static const Color lightOnPrimaryContainer = Color(0xFF111318);
+
+  static const Color lightSecondary = Color(0xFF145CA8);
+  static const Color lightOnSecondary = Color(0xFFFFFFFF);
+  static const Color lightSecondaryContainer = Color(0xFFE1EEFF);
+  static const Color lightOnSecondaryContainer = Color(0xFF0A2E57);
+
+  static const Color lightTertiary = Color(0xFF6238A8);
+  static const Color lightOnTertiary = Color(0xFFFFFFFF);
+  static const Color lightTertiaryContainer = Color(0xFFEFE6FF);
+  static const Color lightOnTertiaryContainer = Color(0xFF2B1252);
+
+  // Semantic status tokens (separate from category accents)
   static const Color lightError = Color(0xFFB3261E);
   static const Color lightOnError = Color(0xFFFFFFFF);
-  static const Color lightErrorContainer = Color(0xFFF9DEDC);
-  static const Color lightOnErrorContainer = Color(0xFF410E0B);
+  static const Color lightErrorContainer = Color(0xFFFCE6E4);
+  static const Color lightOnErrorContainer = Color(0xFF4A0E0B);
 
-  static const Color lightSuccess = Color(0xFF1E6B3A);
+  static const Color lightSuccess = Color(0xFF176B3A);
   static const Color lightOnSuccess = Color(0xFFFFFFFF);
-  static const Color lightSuccessContainer = Color(0xFFE0F2E6);
-  static const Color lightOnSuccessContainer = Color(0xFF0E3B1E);
+  static const Color lightSuccessContainer = Color(0xFFE1F5E8);
+  static const Color lightOnSuccessContainer = Color(0xFF0B3A1E);
 
-  static const Color lightWarning = Color(0xFF8A4F00);
+  static const Color lightWarning = Color(0xFF8A4B00);
   static const Color lightOnWarning = Color(0xFFFFFFFF);
-  static const Color lightWarningContainer = Color(0xFFFDF0DC);
-  static const Color lightOnWarningContainer = Color(0xFF4A2900);
+  static const Color lightWarningContainer = Color(0xFFFFF1D9);
+  static const Color lightOnWarningContainer = Color(0xFF482600);
 
-  static const Color lightInfo = Color(0xFF145A8A);
+  static const Color lightInfo = Color(0xFF0F5C96);
   static const Color lightOnInfo = Color(0xFFFFFFFF);
-  static const Color lightInfoContainer = Color(0xFFE0EFF9);
-  static const Color lightOnInfoContainer = Color(0xFF0B3452);
+  static const Color lightInfoContainer = Color(0xFFE2F1FC);
+  static const Color lightOnInfoContainer = Color(0xFF093252);
 
-  static const Color lightNeutralContainer = Color(0xFFECEEF2);
-  static const Color lightOnNeutralContainer = Color(0xFF2B2F36);
+  static const Color lightNeutralContainer = Color(0xFFECEEF3);
+  static const Color lightOnNeutralContainer = Color(0xFF2B303B);
 
-  static const Color lightSkeletonBase = Color(0xFFE6E9EE);
-  static const Color lightSkeletonHighlight = Color(0xFFF3F5F8);
+  static const Color lightSkeletonBase = Color(0xFFE6E8EF);
+  static const Color lightSkeletonHighlight = Color(0xFFF2F3F7);
 
-  // Dark placeholder tokens
-  static const Color darkPrimary = Color(0xFF9FC0F2);
-  static const Color darkOnPrimary = Color(0xFF0E2447);
-  static const Color darkPrimaryContainer = Color(0xFF1E3A63);
-  static const Color darkOnPrimaryContainer = Color(0xFFDDE7F5);
+  // ---------------------------------------------------------------------------
+  // CATEGORY ACCENTS (6 placeholder hues — swap freely here)
+  // ---------------------------------------------------------------------------
+  // Dark accents (tuned bright enough for >= 4.5:1 on #16161B)
+  static const Color darkAccentOrange = Color(0xFFFF9A62);
+  static const Color darkAccentOrangeTint = Color(0x28FF7E3B);
 
-  static const Color darkSecondary = Color(0xFFA8C4B0);
-  static const Color darkOnSecondary = Color(0xFF1B2E21);
-  static const Color darkSecondaryContainer = Color(0xFF314738);
-  static const Color darkOnSecondaryContainer = Color(0xFFDFECE2);
+  static const Color darkAccentBlue = Color(0xFF5FB0FF);
+  static const Color darkAccentBlueTint = Color(0x282994FF);
 
-  static const Color darkTertiary = Color(0xFFD5B7D8);
-  static const Color darkOnTertiary = Color(0xFF3A233D);
-  static const Color darkTertiaryContainer = Color(0xFF523B54);
-  static const Color darkOnTertiaryContainer = Color(0xFFF0E1F2);
+  static const Color darkAccentPurple = Color(0xFFB799FF);
+  static const Color darkAccentPurpleTint = Color(0x288C61FF);
 
-  static const Color darkBackground = Color(0xFF101216);
-  static const Color darkSurface = Color(0xFF16191F);
-  static const Color darkSurfaceContainerLowest = Color(0xFF0C0E12);
-  static const Color darkSurfaceContainerLow = Color(0xFF1B1F26);
-  static const Color darkSurfaceContainer = Color(0xFF21262E);
-  static const Color darkSurfaceContainerHigh = Color(0xFF2A303A);
-  static const Color darkSurfaceContainerHighest = Color(0xFF343B46);
+  static const Color darkAccentPink = Color(0xFFFF7AA2);
+  static const Color darkAccentPinkTint = Color(0x28FF4F87);
 
-  static const Color darkOnSurface = Color(0xFFECEFF4);
-  static const Color darkOnSurfaceVariant = Color(0xFFB6BCC6);
-  static const Color darkOutline = Color(0xFF8C939E);
-  static const Color darkOutlineVariant = Color(0xFF3C434F);
+  static const Color darkAccentGreen = Color(0xFF4ED98E);
+  static const Color darkAccentGreenTint = Color(0x2829BF71);
 
-  static const Color darkError = Color(0xFFF2B8B5);
-  static const Color darkOnError = Color(0xFF601410);
-  static const Color darkErrorContainer = Color(0xFF8C1D18);
-  static const Color darkOnErrorContainer = Color(0xFFF9DEDC);
+  static const Color darkAccentYellow = Color(0xFFF7CE5B);
+  static const Color darkAccentYellowTint = Color(0x28EBB728);
 
-  static const Color darkSuccess = Color(0xFF90D5A6);
-  static const Color darkOnSuccess = Color(0xFF0D381B);
-  static const Color darkSuccessContainer = Color(0xFF163822);
-  static const Color darkOnSuccessContainer = Color(0xFFBCE8C8);
+  // Light accents (tuned darker enough for >= 4.5:1 on #FFFFFF)
+  static const Color lightAccentOrange = Color(0xFFBF4A10);
+  static const Color lightAccentOrangeTint = Color(0x18F06420);
 
-  static const Color darkWarning = Color(0xFFF5C478);
-  static const Color darkOnWarning = Color(0xFF442600);
-  static const Color darkWarningContainer = Color(0xFF3D280C);
-  static const Color darkOnWarningContainer = Color(0xFFFCE0B0);
+  static const Color lightAccentBlue = Color(0xFF0D5DB8);
+  static const Color lightAccentBlueTint = Color(0x161E78E0);
 
-  static const Color darkInfo = Color(0xFF93C9F2);
-  static const Color darkOnInfo = Color(0xFF082E4C);
-  static const Color darkInfoContainer = Color(0xFF13314A);
-  static const Color darkOnInfoContainer = Color(0xFFC6E3FA);
+  static const Color lightAccentPurple = Color(0xFF6735B8);
+  static const Color lightAccentPurpleTint = Color(0x167E4CE0);
 
-  static const Color darkNeutralContainer = Color(0xFF2A303A);
-  static const Color darkOnNeutralContainer = Color(0xFFE1E5EC);
+  static const Color lightAccentPink = Color(0xFFB8245B);
+  static const Color lightAccentPinkTint = Color(0x16E03A76);
 
-  static const Color darkSkeletonBase = Color(0xFF242933);
-  static const Color darkSkeletonHighlight = Color(0xFF323845);
+  static const Color lightAccentGreen = Color(0xFF15703E);
+  static const Color lightAccentGreenTint = Color(0x181E9C57);
+
+  static const Color lightAccentYellow = Color(0xFF8C6200);
+  static const Color lightAccentYellowTint = Color(0x1CE0A300);
+}
+
+/// Pair of foreground accent and soft low-opacity card background tint.
+@immutable
+class AppAccentPair {
+  const AppAccentPair({
+    required this.foreground,
+    required this.tint,
+  });
+
+  final Color foreground;
+  final Color tint;
+
+  static AppAccentPair lerp(AppAccentPair a, AppAccentPair b, double t) {
+    return AppAccentPair(
+      foreground: Color.lerp(a.foreground, b.foreground, t)!,
+      tint: Color.lerp(a.tint, b.tint, t)!,
+    );
+  }
+}
+
+/// Category accent colours & Sadhana group accent lookup.
+///
+/// Access via `context.accentColors`.
+@immutable
+class AppAccentColors extends ThemeExtension<AppAccentColors> {
+  const AppAccentColors({
+    required this.orange,
+    required this.blue,
+    required this.purple,
+    required this.pink,
+    required this.green,
+    required this.yellow,
+  });
+
+  final AppAccentPair orange;
+  final AppAccentPair blue;
+  final AppAccentPair purple;
+  final AppAccentPair pink;
+  final AppAccentPair green;
+  final AppAccentPair yellow;
+
+  /// One consistent accent per Sadhana group everywhere it appears.
+  AppAccentPair forGroup(String groupName) {
+    final lower = groupName.toLowerCase();
+    if (lower.contains('nakula')) return blue;
+    if (lower.contains('arjuna')) return orange;
+    if (lower.contains('bhima')) return purple;
+    if (lower.contains('yudhishtir') || lower.contains('yuddhisthir')) {
+      return green;
+    }
+    return blue;
+  }
+
+  static const AppAccentColors dark = AppAccentColors(
+    orange: AppAccentPair(
+      foreground: AppPalette.darkAccentOrange,
+      tint: AppPalette.darkAccentOrangeTint,
+    ),
+    blue: AppAccentPair(
+      foreground: AppPalette.darkAccentBlue,
+      tint: AppPalette.darkAccentBlueTint,
+    ),
+    purple: AppAccentPair(
+      foreground: AppPalette.darkAccentPurple,
+      tint: AppPalette.darkAccentPurpleTint,
+    ),
+    pink: AppAccentPair(
+      foreground: AppPalette.darkAccentPink,
+      tint: AppPalette.darkAccentPinkTint,
+    ),
+    green: AppAccentPair(
+      foreground: AppPalette.darkAccentGreen,
+      tint: AppPalette.darkAccentGreenTint,
+    ),
+    yellow: AppAccentPair(
+      foreground: AppPalette.darkAccentYellow,
+      tint: AppPalette.darkAccentYellowTint,
+    ),
+  );
+
+  static const AppAccentColors light = AppAccentColors(
+    orange: AppAccentPair(
+      foreground: AppPalette.lightAccentOrange,
+      tint: AppPalette.lightAccentOrangeTint,
+    ),
+    blue: AppAccentPair(
+      foreground: AppPalette.lightAccentBlue,
+      tint: AppPalette.lightAccentBlueTint,
+    ),
+    purple: AppAccentPair(
+      foreground: AppPalette.lightAccentPurple,
+      tint: AppPalette.lightAccentPurpleTint,
+    ),
+    pink: AppAccentPair(
+      foreground: AppPalette.lightAccentPink,
+      tint: AppPalette.lightAccentPinkTint,
+    ),
+    green: AppAccentPair(
+      foreground: AppPalette.lightAccentGreen,
+      tint: AppPalette.lightAccentGreenTint,
+    ),
+    yellow: AppAccentPair(
+      foreground: AppPalette.lightAccentYellow,
+      tint: AppPalette.lightAccentYellowTint,
+    ),
+  );
+
+  @override
+  AppAccentColors copyWith({
+    AppAccentPair? orange,
+    AppAccentPair? blue,
+    AppAccentPair? purple,
+    AppAccentPair? pink,
+    AppAccentPair? green,
+    AppAccentPair? yellow,
+  }) {
+    return AppAccentColors(
+      orange: orange ?? this.orange,
+      blue: blue ?? this.blue,
+      purple: purple ?? this.purple,
+      pink: pink ?? this.pink,
+      green: green ?? this.green,
+      yellow: yellow ?? this.yellow,
+    );
+  }
+
+  @override
+  AppAccentColors lerp(ThemeExtension<AppAccentColors>? other, double t) {
+    if (other is! AppAccentColors) return this;
+    return AppAccentColors(
+      orange: AppAccentPair.lerp(orange, other.orange, t),
+      blue: AppAccentPair.lerp(blue, other.blue, t),
+      purple: AppAccentPair.lerp(purple, other.purple, t),
+      pink: AppAccentPair.lerp(pink, other.pink, t),
+      green: AppAccentPair.lerp(green, other.green, t),
+      yellow: AppAccentPair.lerp(yellow, other.yellow, t),
+    );
+  }
 }
 
 /// Semantic colour tokens extending Material 3's [ColorScheme].

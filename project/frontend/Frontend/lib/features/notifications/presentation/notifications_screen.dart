@@ -133,8 +133,9 @@ class _NotificationsBody extends ConsumerWidget {
         ],
         const SizedBox(height: AppSpacing.md),
         Text(
-          'Push notifications (FCM) registration is prepared behind '
-          'NotificationRepository (/devices/fcm-token) for backend integration.',
+          'Push notifications (FCM) sync automatically via /devices/fcm-token '
+          'when USE_MOCK=false and Firebase is configured; skipped safely in '
+          'mock mode.',
           style: context.textTheme.bodySmall?.copyWith(
             color: context.colorScheme.onSurfaceVariant,
           ),
@@ -164,80 +165,78 @@ class _NotificationCard extends ConsumerWidget {
       _ => Icons.info_outline,
     };
 
+    final accent = isUnread ? context.accentColors.blue : null;
     return Semantics(
       button: isUnread,
       label:
           '${isUnread ? 'Unread: ' : ''}${item.title}. ${item.mandatory ? 'Mandatory. ' : ''}${item.body}',
-      child: Card(
-        color: isUnread
-            ? colorScheme.primaryContainer.withValues(alpha: 0.28)
+      child: AppBentoCard(
+        radius: AppRadius.cardSm,
+        accent: accent,
+        borderColor: isUnread
+            ? context.accentColors.blue.foreground.withValues(alpha: 0.45)
             : null,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: isUnread
-              ? () => ref
-                  .read(notificationsControllerProvider.notifier)
-                  .markAsRead(item.id)
-              : null,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        onTap: isUnread
+            ? () => ref
+                .read(notificationsControllerProvider.notifier)
+                .markAsRead(item.id)
+            : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Icon(
-                      icon,
-                      size: 18,
-                      color: isUnread
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                    AppStatusChip(
-                      label: item.readableType,
-                      tone: isUnread ? AppStatusTone.info : AppStatusTone.neutral,
-                    ),
-                    if (item.mandatory)
-                      const AppStatusChip(
-                        label: 'Mandatory',
-                        tone: AppStatusTone.warning,
-                        icon: Icons.priority_high,
-                      ),
-                    if (isUnread)
-                      const AppStatusChip(
-                        label: 'Unread',
-                        tone: AppStatusTone.info,
-                        icon: Icons.mark_email_unread_outlined,
-                      ),
-                  ],
+                Icon(
+                  icon,
+                  size: 18,
+                  color: isUnread
+                      ? context.accentColors.blue.foreground
+                      : colorScheme.onSurfaceVariant,
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  item.title,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
+                AppStatusChip(
+                  label: item.readableType,
+                  tone: isUnread ? AppStatusTone.info : AppStatusTone.neutral,
+                ),
+                if (item.mandatory)
+                  const AppStatusChip(
+                    label: 'Mandatory',
+                    tone: AppStatusTone.warning,
+                    icon: Icons.priority_high,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  item.body,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+                if (isUnread)
+                  const AppStatusChip(
+                    label: 'Unread',
+                    tone: AppStatusTone.info,
+                    icon: Icons.mark_email_unread_outlined,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  AppDateTimeUtils.formatDateTimeIst(item.createdAt),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
               ],
             ),
-          ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              item.title,
+              style: textTheme.titleSmall?.copyWith(
+                fontWeight: isUnread ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xxs),
+            Text(
+              item.body,
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              AppDateTimeUtils.formatDateTimeIst(item.createdAt),
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
       ),
     );

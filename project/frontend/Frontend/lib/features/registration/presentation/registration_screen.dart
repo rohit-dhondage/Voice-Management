@@ -9,6 +9,8 @@ import '../../../core/session/session_models.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/responsive.dart';
 import '../../../shared/widgets/widgets.dart';
+import '../../centres/presentation/centre_detail_sheet.dart';
+import 'preacher_onboarding_sheet.dart';
 import 'registration_controller.dart';
 
 /// Multi-step Devotee Registration (and Rejected Resubmission) screen.
@@ -80,29 +82,30 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
     }
   }
 
-  void _showPreacherStubDialog() {
-    showAdaptiveDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.groups_outlined),
-        title: const Text('Preacher Registration'),
-        content: const Text(
-          'Preacher self-registration is awaiting final API fields (Option A). '
-          'Please contact your centre leadership or check back once finalised.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Got it'),
-          ),
-        ],
-      ),
-    );
+  void _showPreacherOnboarding() {
+    showPreacherOnboardingSheet(context: context);
   }
 
   Future<void> _submitForm(RegistrationController controller) async {
     final success = await controller.submit();
     if (!success || !mounted) return;
+
+    final updated =
+        ref.read(registrationControllerProvider(widget.isResubmitMode));
+    if (updated.needsOtpLogin) {
+      context.go(
+        '${AppRoutes.loginPath}?mobile=${updated.mobileDigits}&registered=true',
+      );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Registration submitted. Verify with login OTP to view your approval status.',
+          ),
+        ),
+      );
+      return;
+    }
+
     context.go(AppRoutes.accountStatusPath);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -130,6 +133,13 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
       }
       if ((prev?.otpSent ?? false) && !next.otpSent) {
         _otpController.clear();
+      }
+      if (!(prev?.hasPrefilledFromProfile ?? false) &&
+          next.hasPrefilledFromProfile &&
+          !next.isDirty) {
+        _nameController.text = next.fullName;
+        _emailController.text = next.email;
+        _photoUrlController.text = next.profilePhotoUrl;
       }
     });
 
@@ -184,48 +194,44 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                     ),
                     const SizedBox(height: AppSpacing.md),
                   ],
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: switch (state.step) {
-                        RegistrationStep.mobileVerification =>
-                          _MobileVerificationStep(
-                            state: state,
-                            mobileController: _mobileController,
-                            otpController: _otpController,
-                            onMobileChanged: controller.updateMobileDigits,
-                            onOtpChanged: controller.updateOtpDigits,
-                            onSendOtp: () => controller.requestRegistrationOtp(),
-                            onResendOtp: () => controller
-                                .requestRegistrationOtp(isResend: true),
-                            onVerifyOtp: controller.verifyRegistrationOtp,
-                            onChangeMobile: controller.resetMobileEntry,
-                          ),
-                        RegistrationStep.personalDetails =>
-                          _PersonalDetailsStep(
-                            state: state,
-                            nameController: _nameController,
-                            emailController: _emailController,
-                            photoUrlController: _photoUrlController,
-                            onNameChanged: controller.updateFullName,
-                            onEmailChanged: controller.updateEmail,
-                            onPhotoUrlChanged: controller.updateProfilePhotoUrl,
-                            onNext: controller.goToCommunityDetails,
-                          ),
-                        RegistrationStep.communityDetails =>
-                          _CommunityDetailsStep(
-                            state: state,
-                            isResubmitMode: widget.isResubmitMode,
-                            onRetryOptions: controller.loadOptions,
-                            onCentreChanged: controller.updateCentreId,
-                            onGroupChanged: controller.updateGroupId,
-                            onCounsellorChanged: controller.updateCounsellorId,
-                            onResidenceChanged:
-                                controller.updateResidenceStatus,
-                            onSubmit: () => _submitForm(controller),
-                          ),
-                      },
-                    ),
+                  AppBentoCard(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    child: switch (state.step) {
+                      RegistrationStep.mobileVerification =>
+                        _MobileVerificationStep(
+                          state: state,
+                          mobileController: _mobileController,
+                          otpController: _otpController,
+                          onMobileChanged: controller.updateMobileDigits,
+                          onOtpChanged: controller.updateOtpDigits,
+                          onSendOtp: () => controller.requestRegistrationOtp(),
+                          onResendOtp: () => controller
+                              .requestRegistrationOtp(isResend: true),
+                          onVerifyOtp: controller.verifyRegistrationOtp,
+                          onChangeMobile: controller.resetMobileEntry,
+                        ),
+                      RegistrationStep.personalDetails => _PersonalDetailsStep(
+                          state: state,
+                          nameController: _nameController,
+                          emailController: _emailController,
+                          photoUrlController: _photoUrlController,
+                          onNameChanged: controller.updateFullName,
+                          onEmailChanged: controller.updateEmail,
+                          onPhotoUrlChanged: controller.updateProfilePhotoUrl,
+                          onNext: controller.goToCommunityDetails,
+                        ),
+                      RegistrationStep.communityDetails =>
+                        _CommunityDetailsStep(
+                          state: state,
+                          isResubmitMode: widget.isResubmitMode,
+                          onRetryOptions: controller.loadOptions,
+                          onCentreChanged: controller.updateCentreId,
+                          onGroupChanged: controller.updateGroupId,
+                          onCounsellorChanged: controller.updateCounsellorId,
+                          onResidenceChanged: controller.updateResidenceStatus,
+                          onSubmit: () => _submitForm(controller),
+                        ),
+                    },
                   ),
                   if (state.step == RegistrationStep.mobileVerification &&
                       !widget.isResubmitMode) ...[
@@ -242,7 +248,7 @@ class _RegistrationScreenState extends ConsumerState<RegistrationScreen> {
                           ),
                         ),
                         TextButton(
-                          onPressed: _showPreacherStubDialog,
+                          onPressed: _showPreacherOnboarding,
                           child: const Text('Preacher registration'),
                         ),
                       ],
@@ -267,53 +273,84 @@ class _RegistrationProgressHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = context.textTheme;
     final colorScheme = context.colorScheme;
+    final accents = context.accentColors;
     final stepNum = state.currentStepNumber;
     final total = state.totalSteps;
 
-    final (title, subtitle) = switch (state.step) {
+    final (title, subtitle, accent, icon) = switch (state.step) {
       RegistrationStep.mobileVerification => (
           'Verify mobile number',
           'Confirm your +91 mobile number via a 6-digit OTP before creating your account.',
+          accents.blue,
+          Icons.sms_outlined,
         ),
       RegistrationStep.personalDetails => (
           'Personal details',
           'Enter your name and optional contact details. Member ID is generated automatically.',
+          accents.purple,
+          Icons.person_outline,
         ),
       RegistrationStep.communityDetails => (
           'Centre, group & counsellor',
           'Choose your VOICE centre, Sadhana group, counsellor (may be from any centre), and residence status.',
+          accents.green,
+          Icons.groups_outlined,
         ),
     };
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Semantics(
-          label: 'Step $stepNum of $total',
-          child: Text(
-            'Step $stepNum of $total',
-            style: textTheme.labelMedium?.copyWith(color: colorScheme.primary),
+    return AppBentoCard(
+      accent: accent,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: accent.tint,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: accent.foreground.withValues(alpha: 0.3),
+                    width: AppBorder.hairline,
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xs),
+                  child: Icon(icon, size: 20, color: accent.foreground),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Semantics(
+                  label: 'Step $stepNum of $total',
+                  child: Text(
+                    'Step $stepNum of $total',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: accent.foreground,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.full),
-          child: LinearProgressIndicator(
-            value: stepNum / total,
-            minHeight: AppSpacing.xxs,
-            backgroundColor: colorScheme.surfaceContainerHighest,
+          const SizedBox(height: AppSpacing.sm),
+          AppProgressBar(
+            progress: stepNum / total,
+            color: accent.foreground,
+            semanticLabel: 'Registration progress: step $stepNum of $total',
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Text(title, style: textTheme.headlineSmall),
-        const SizedBox(height: AppSpacing.xxs),
-        Text(
-          subtitle,
-          style: textTheme.bodyMedium?.copyWith(
-            color: colorScheme.onSurfaceVariant,
+          const SizedBox(height: AppSpacing.md),
+          Text(title, style: textTheme.headlineSmall),
+          const SizedBox(height: AppSpacing.xxs),
+          Text(
+            subtitle,
+            style: textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -521,7 +558,7 @@ class _PersonalDetailsStep extends StatelessWidget {
           controller: photoUrlController,
           hintText: 'https://...',
           helperText:
-              'TODO: Direct photo upload endpoint is not yet in the API contract.',
+              'Supports JPEG/PNG/WebP up to 5 MB via backend upload (picker TBD).',
           errorText: state.fieldErrors['profilePhotoUrl'],
           keyboardType: TextInputType.url,
           textInputAction: TextInputAction.done,
@@ -607,6 +644,21 @@ class _CommunityDetailsStep extends StatelessWidget {
           ],
           onChanged: state.isSubmitting ? null : onCentreChanged,
         ),
+        if (state.centreId != null && state.centreId!.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Consumer(
+              builder: (context, ref, _) => TextButton.icon(
+                onPressed: () => showCentreDetailSheet(
+                  context: context,
+                  ref: ref,
+                  centreId: state.centreId!,
+                ),
+                icon: const Icon(Icons.info_outline, size: 16),
+                label: const Text('View centre details'),
+              ),
+            ),
+          ),
         const SizedBox(height: AppSpacing.md),
         _LabeledDropdown<String>(
           label: 'Sadhana Group',
@@ -782,7 +834,11 @@ class _InlineAlertBanner extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.cardSm),
+          border: Border.all(
+            color: fg.withValues(alpha: 0.28),
+            width: AppBorder.hairline,
+          ),
         ),
         child: Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),

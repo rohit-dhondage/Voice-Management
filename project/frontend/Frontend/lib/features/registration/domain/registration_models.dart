@@ -73,12 +73,18 @@ class RegistrationStatusRecord {
     required this.id,
     required this.status,
     required this.submittedAt,
+    this.applicantType = 'DEVOTEE',
+    this.reviewedByType,
     this.rejectionReason,
     this.reviewedAt,
   });
 
   final String id;
   final RegistrationWorkflowStatus status;
+  /// `DEVOTEE` or `PREACHER` (v0.5.0).
+  final String applicantType;
+  /// `PREACHER`, `DEVELOPER`, or `null` (v0.5.0).
+  final String? reviewedByType;
   final String? rejectionReason;
   final DateTime submittedAt;
   final DateTime? reviewedAt;

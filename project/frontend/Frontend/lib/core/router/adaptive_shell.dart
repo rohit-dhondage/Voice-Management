@@ -6,6 +6,7 @@ import '../session/session_controller.dart';
 import '../session/session_models.dart';
 import '../theme/app_theme.dart';
 import '../utils/responsive.dart';
+import '../../shared/widgets/app_floating_nav_bar.dart';
 import 'app_routes.dart';
 
 /// Describes a single primary destination in the adaptive navigation shell.
@@ -25,8 +26,11 @@ class ShellDestination {
   final String tooltip;
 }
 
-/// Returns the visible primary destinations for [role] (strictly <= 5).
-List<ShellDestination> destinationsForRole(UserRole role) {
+/// Returns the visible primary destinations for [role] and [isIm] (strictly <= 5).
+List<ShellDestination> destinationsForRole(
+  UserRole role, {
+  bool isIm = false,
+}) {
   final base = <ShellDestination>[
     const ShellDestination(
       branchIndex: AppRoutes.branchSadhana,
@@ -61,7 +65,7 @@ List<ShellDestination> destinationsForRole(UserRole role) {
         tooltip: 'Preacher monitoring and approvals',
       ),
     );
-  } else if (role == UserRole.im) {
+  } else if (isIm) {
     base.add(
       const ShellDestination(
         branchIndex: AppRoutes.branchIm,
@@ -111,7 +115,10 @@ class AdaptiveAppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     final unreadCount = ref.watch(unreadNotificationsCountProvider);
-    final destinations = destinationsForRole(user?.role ?? UserRole.devotee);
+    final destinations = destinationsForRole(
+      user?.role ?? UserRole.devotee,
+      isIm: user?.isIm ?? false,
+    );
 
     final selectedIndex = destinations
         .indexWhere((d) => d.branchIndex == currentBranchIndex)
@@ -172,16 +179,16 @@ class AdaptiveAppShell extends ConsumerWidget {
         ),
         bottomNavigationBar: useRail
             ? null
-            : NavigationBar(
+            : AppFloatingNavBar(
                 selectedIndex: selectedIndex,
-                onDestinationSelected: (index) =>
+                onSelected: (index) =>
                     onSelectBranch(destinations[index].branchIndex),
-                destinations: [
+                items: [
                   for (final dest in destinations)
-                    NavigationDestination(
-                      icon: Icon(dest.icon),
-                      selectedIcon: Icon(dest.selectedIcon),
+                    AppFloatingNavItem(
                       label: dest.label,
+                      icon: dest.icon,
+                      selectedIcon: dest.selectedIcon,
                       tooltip: dest.tooltip,
                     ),
                 ],

@@ -267,6 +267,26 @@ class ProfileController extends Notifier<ProfileState> {
     return result;
   }
 
+  Future<ProfileResult<bool>> updateNotificationSettings(
+    bool dailySadhanaReminderEnabled,
+  ) async {
+    state = state.copyWith(isMutating: true);
+    final result = await _repo.updateNotificationSettings(
+      dailySadhanaReminderEnabled: dailySadhanaReminderEnabled,
+    );
+    if (result is ProfileSuccess<bool> && state.profile != null) {
+      state = state.copyWith(
+        profile: state.profile!.copyWith(
+          dailySadhanaReminderEnabled: result.value,
+        ),
+        isMutating: false,
+      );
+    } else {
+      state = state.copyWith(isMutating: false);
+    }
+    return result;
+  }
+
   Future<ProfileResult<CentreTransferRequest>> requestCentreTransfer(
     CentreTransferRequestCreateDto request,
   ) async {

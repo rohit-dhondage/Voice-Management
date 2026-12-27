@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/app_failure.dart';
 import '../../../core/session/session_controller.dart';
+import '../../../core/session/session_models.dart';
 import '../data/auth_dtos.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_models.dart';
@@ -190,6 +192,26 @@ class LoginController extends AutoDisposeNotifier<LoginState> {
     );
   }
 
+  /// Pre-fills mobile number and kicks off `otp/request` (`purpose: LOGIN`)
+  /// right after `POST /registrations/devotees` returns `201` (no token).
+  Future<void> startPostRegistrationOtpLogin(String mobileDigits) async {
+    final digitsOnly = mobileDigits.replaceAll(RegExp(r'\D'), '');
+    if (digitsOnly.length != 10 ||
+        state.step != LoginStep.mobileEntry ||
+        state.isSubmitting ||
+        state.isResending) {
+      return;
+    }
+    state = state.copyWith(
+      mobileDigits: digitsOnly,
+      clearMobileError: true,
+      clearGeneralError: true,
+      statusMessage:
+          'Registration submitted! Verifying your mobile via login OTP to check your approval status.',
+    );
+    await requestOtp();
+  }
+
   void changeMobileNumber() {
     _cancelTimer();
     state = state.copyWith(
@@ -260,6 +282,16 @@ class LoginController extends AutoDisposeNotifier<LoginState> {
         );
 
       case AuthError(:final failure):
+        final retryAfter =
+            failure is RateLimitFailure ? failure.retryAfterSeconds : null;
+        if (retryAfter != null && retryAfter > 0) {
+          final expiry = state.otpExpiresAt ??
+              DateTime.now().toUtc().add(const Duration(seconds: 0));
+          _startTimer(
+            expiresAt: expiry,
+            resendAfterSeconds: retryAfter,
+          );
+        }
         state = state.copyWith(
           isSubmitting: false,
           isResending: false,
@@ -365,6 +397,28 @@ class LoginController extends AutoDisposeNotifier<LoginState> {
               refreshToken: tokens.refreshToken,
             );
       case AuthError(:final failure):
+        // Backend will return 200 with accountStatus for limited tokens.
+        // Keep the 403 fallback routing to /account-status without logging out
+        // until the backend fix is deployed everywhere.
+        if (failure is ForbiddenFailure) {
+          _cancelTimer();
+          state = state.copyWith(isSubmitting: false);
+          ref.read(sessionControllerProvider.notifier).completeSignIn(
+                user: const SessionUser(
+                  id: '',
+                  uniqueId: '',
+                  fullName: '',
+                  role: UserRole.devotee,
+                  accountStatus: AccountStatus.pendingApproval,
+                  residenceStatus: ResidenceStatus.activeResident,
+                  centreName: '',
+                  groupName: '',
+                ),
+                accessToken: tokens.accessToken,
+                refreshToken: tokens.refreshToken,
+              );
+          return;
+        }
         state = state.copyWith(
           isSubmitting: false,
           generalError: failure.message,

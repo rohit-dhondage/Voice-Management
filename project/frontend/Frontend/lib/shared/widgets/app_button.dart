@@ -1,11 +1,12 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_tokens.dart';
 import '../../core/theme/app_theme.dart';
 
-/// Primary action button with built-in loading state and double-tap protection.
-class AppPrimaryButton extends StatelessWidget {
+/// High-contrast full-pill primary action button with loading state,
+/// double-tap protection, and subtle tap-scale motion respecting reduce-motion.
+class AppPrimaryButton extends StatefulWidget {
   const AppPrimaryButton({
     super.key,
     required this.label,
@@ -26,17 +27,26 @@ class AppPrimaryButton extends StatelessWidget {
   final String? semanticLabel;
 
   @override
+  State<AppPrimaryButton> createState() => _AppPrimaryButtonState();
+}
+
+class _AppPrimaryButtonState extends State<AppPrimaryButton> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final effectiveOnPressed =
-        (isLoading || onPressed == null)
-            ? null
-            : () {
-                HapticFeedback.selectionClick();
-                onPressed!();
-              };
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final enabled = !widget.isLoading && widget.onPressed != null;
 
-    final style = isDestructive
+    final effectiveOnPressed = enabled
+        ? () {
+            HapticFeedback.selectionClick();
+            widget.onPressed!();
+          }
+        : null;
+
+    final style = widget.isDestructive
         ? FilledButton.styleFrom(
             backgroundColor: colorScheme.error,
             foregroundColor: colorScheme.onError,
@@ -44,33 +54,48 @@ class AppPrimaryButton extends StatelessWidget {
         : null;
 
     final content = _AppButtonContent(
-      label: label,
-      isLoading: isLoading,
-      icon: icon,
-      spinnerColor: isDestructive
+      label: widget.label,
+      isLoading: widget.isLoading,
+      icon: widget.icon,
+      spinnerColor: widget.isDestructive
           ? colorScheme.onError
           : colorScheme.onPrimary,
     );
 
-    final button = Semantics(
-      button: true,
-      enabled: effectiveOnPressed != null,
-      label: semanticLabel ?? (isLoading ? '$label, loading' : label),
-      child: FilledButton(
-        onPressed: effectiveOnPressed,
-        style: style,
-        child: content,
+    final button = Listener(
+      onPointerDown: enabled ? (_) => setState(() => _pressed = true) : null,
+      onPointerUp: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      onPointerCancel: (_) {
+        if (_pressed) setState(() => _pressed = false);
+      },
+      child: AnimatedScale(
+        scale: (!reduceMotion && _pressed) ? 0.98 : 1.0,
+        duration: reduceMotion ? Duration.zero : AppDurations.fast,
+        curve: Curves.easeOut,
+        child: Semantics(
+          button: true,
+          enabled: enabled,
+          label: widget.semanticLabel ??
+              (widget.isLoading ? '${widget.label}, loading' : widget.label),
+          child: FilledButton(
+            onPressed: effectiveOnPressed,
+            style: style,
+            child: content,
+          ),
+        ),
       ),
     );
 
-    if (!expand) {
+    if (!widget.expand) {
       return button;
     }
     return SizedBox(width: double.infinity, child: button);
   }
 }
 
-/// Secondary outlined button with built-in loading state and double-tap protection.
+/// Secondary tonal/outlined pill button with loading state and double-tap protection.
 class AppSecondaryButton extends StatelessWidget {
   const AppSecondaryButton({
     super.key,
@@ -92,13 +117,12 @@ class AppSecondaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final effectiveOnPressed =
-        (isLoading || onPressed == null)
-            ? null
-            : () {
-                HapticFeedback.selectionClick();
-                onPressed!();
-              };
+    final effectiveOnPressed = (isLoading || onPressed == null)
+        ? null
+        : () {
+            HapticFeedback.selectionClick();
+            onPressed!();
+          };
 
     final button = Semantics(
       button: true,
@@ -110,7 +134,7 @@ class AppSecondaryButton extends StatelessWidget {
           label: label,
           isLoading: isLoading,
           icon: icon,
-          spinnerColor: colorScheme.primary,
+          spinnerColor: colorScheme.onSurface,
         ),
       ),
     );

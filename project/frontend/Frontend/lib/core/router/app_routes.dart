@@ -1,5 +1,12 @@
 /// Central named route identifiers and paths (deep-link ready).
 abstract final class AppRoutes {
+  // App config gates (driven by GET /app/config)
+  static const String maintenanceName = 'maintenance';
+  static const String maintenancePath = '/maintenance';
+
+  static const String updateRequiredName = 'update-required';
+  static const String updateRequiredPath = '/update-required';
+
   // Public / pre-active routes
   static const String loginName = 'login';
   static const String loginPath = '/login';
@@ -22,6 +29,12 @@ abstract final class AppRoutes {
 
   static const String sevaName = 'seva';
   static const String sevaPath = '/seva';
+
+  static const String sevaAssignmentDetailName = 'seva-assignment-detail';
+  static const String sevaAssignmentDetailPath = '/seva/assignments/:id';
+
+  static const String sevaDayDetailName = 'seva-day-detail';
+  static const String sevaDayDetailPath = '/seva/roster/:date';
 
   static const String leaderboardsName = 'leaderboards';
   static const String leaderboardsPath = '/leaderboards';

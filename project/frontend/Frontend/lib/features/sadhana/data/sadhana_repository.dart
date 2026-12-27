@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_env.dart';
 import '../../../core/network/api_response.dart';
+import '../../../core/network/dio_client.dart';
 import '../domain/sadhana_models.dart';
+import 'dio_sadhana_repository.dart';
 import 'mock_sadhna_repository.dart';
 import 'sadhana_dtos.dart';
 
@@ -16,13 +19,15 @@ class SadhanaHistoryPage {
   final PaginationMeta meta;
 }
 
-/// Repository contract matching the Sadhana module in `openapi.yaml` (v0.2.0).
+/// Repository contract matching the Sadhana module in `openapi.yaml` (v0.4.0).
 ///
 /// NOTE: There is intentionally NO delete method — historical Sadhana entries
 /// can never be deleted.
 abstract interface class SadhanaRepository {
   /// `GET /sadhana/activities`
-  Future<SadhanaResult<List<SadhanaActivityDefinition>>> fetchActivities();
+  Future<SadhanaResult<List<SadhanaActivityDefinition>>> fetchActivities({
+    String? groupId,
+  });
 
   /// `GET /sadhana/me/current-week`
   Future<SadhanaResult<SadhanaWeek>> fetchCurrentWeek();
@@ -52,15 +57,19 @@ abstract interface class SadhanaRepository {
   /// `GET /sadhana/me/score-summary`
   Future<SadhanaResult<SadhanaScoreSummary>> fetchScoreSummary();
 
+  /// `GET /sadhana/me/stats` (`x-proposed: true` — gated by `FeatureFlags.sadhanaStats`).
+  Future<SadhanaResult<SadhanaStats?>> fetchStats({String? month});
+
   /// `GET /sadhana/me/entries/{id}/audit-history`
-  ///
-  /// `x-proposed: true` in `openapi.yaml` v0.2.0 — read-only mock until team
-  /// approves the endpoint.
+  /// (`x-proposed: true` — gated by `FeatureFlags.sadhanaAuditHistory`).
   Future<SadhanaResult<List<SadhanaAuditItem>>> fetchEntryAuditHistory(
     String entryId,
   );
 }
 
 final sadhanaRepositoryProvider = Provider<SadhanaRepository>((ref) {
-  return MockSadhanaRepository();
+  if (AppEnv.useMock) {
+    return MockSadhanaRepository();
+  }
+  return DioSadhanaRepository(ref.watch(dioProvider));
 });

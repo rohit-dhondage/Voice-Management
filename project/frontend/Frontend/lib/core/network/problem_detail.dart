@@ -44,11 +44,16 @@ class ProblemDetail {
 
   factory ProblemDetail.fromJson(Map<String, dynamic> json) {
     final rawErrors = json['errors'];
+    final rawDetail = json['detail']?.toString().trim();
+    final rawMessage = json['message']?.toString().trim();
+    final detail = (rawDetail != null && rawDetail.isNotEmpty)
+        ? rawDetail
+        : (rawMessage != null && rawMessage.isNotEmpty ? rawMessage : '');
     return ProblemDetail(
       type: json['type'] as String? ?? 'about:blank',
       title: json['title'] as String? ?? 'Error',
-      status: json['status'] as int? ?? 500,
-      detail: json['detail'] as String? ?? 'An unexpected error occurred.',
+      status: (json['status'] as num?)?.toInt() ?? 500,
+      detail: detail,
       instance: json['instance'] as String?,
       code: json['code'] as String?,
       errors: rawErrors is List

@@ -1,3 +1,4 @@
+import '../../../core/config/feature_flags.dart';
 import '../../../core/network/api_response.dart';
 import '../../../core/network/app_failure.dart';
 import '../../../core/network/problem_detail.dart';
@@ -6,12 +7,11 @@ import '../domain/sadhana_models.dart';
 import 'sadhana_dtos.dart';
 import 'sadhana_repository.dart';
 
-/// Deterministic mock implementation of [SadhanaRepository] seeded with the
-/// exact activity definitions from `openapi.yaml` v0.2.0 and the Sadhana Card
-/// workbook templates.
+/// Deterministic mock implementation of [SadhanaRepository] aligned with
+/// `openapi.yaml` (v0.4.0) and the 22 Dec 2026 Sadhana Scoring Specification.
 ///
-/// Server-authoritative simulation: scores are calculated ONLY inside this
-/// mock backend and never sent by client DTOs.
+/// Server-authoritative simulation: scores, percentages, and card-filling marks
+/// are calculated ONLY inside this mock backend and never sent by client DTOs.
 class MockSadhanaRepository implements SadhanaRepository {
   MockSadhanaRepository({
     this.simulatedDelay = const Duration(milliseconds: 350),
@@ -24,12 +24,15 @@ class MockSadhanaRepository implements SadhanaRepository {
   final DateTime Function() _clock;
 
   static const String _mockUserId = '00000000-0000-4000-8000-000000000001';
+  static const String _configVersion = '2026.12.22-v1';
 
   final Map<String, SadhanaEntry> _entriesByDateKey = <String, SadhanaEntry>{};
   final Map<String, List<SadhanaAuditItem>> _auditByEntryId =
       <String, List<SadhanaAuditItem>>{};
   int _nextEntrySeq = 100;
 
+  /// v0.4.0 activity list (COLLEGE_CLASS_BUNKS & COLLEGE_CLASS_SLEEPS removed;
+  /// SKILL_LEARNING uses MINUTES; deprecated ROUNDS & COUNT units removed).
   static const List<SadhanaActivityDefinition> activities =
       <SadhanaActivityDefinition>[
     // BODY
@@ -40,6 +43,18 @@ class MockSadhanaRepository implements SadhanaRepository {
       category: SadhanaCategory.body,
       valueType: SadhanaValueType.time,
       unit: SadhanaUnit.hhMm,
+      weeklyMaxMarks: 175,
+      notDoneValue: '23:59',
+      slabs: <SadhanaSlab>[
+        SadhanaSlab(upToAndIncluding: '03:55', marks: 25),
+        SadhanaSlab(upToAndIncluding: '04:00', marks: 20),
+        SadhanaSlab(upToAndIncluding: '04:05', marks: 15),
+        SadhanaSlab(upToAndIncluding: '04:10', marks: 10),
+        SadhanaSlab(upToAndIncluding: '04:15', marks: 5),
+        SadhanaSlab(upToAndIncluding: '04:20', marks: 0),
+        SadhanaSlab(marks: -5),
+      ],
+      configVersion: _configVersion,
       helperText: '24-hour time picked via clock',
     ),
     SadhanaActivityDefinition(
@@ -51,6 +66,18 @@ class MockSadhanaRepository implements SadhanaRepository {
       unit: SadhanaUnit.minutes,
       minValue: 0,
       maxValue: 480,
+      weeklyMaxMarks: 175,
+      notDoneValue: 0,
+      slabs: <SadhanaSlab>[
+        SadhanaSlab(upToAndIncluding: '30', marks: 25),
+        SadhanaSlab(upToAndIncluding: '60', marks: 20),
+        SadhanaSlab(upToAndIncluding: '70', marks: 15),
+        SadhanaSlab(upToAndIncluding: '80', marks: 10),
+        SadhanaSlab(upToAndIncluding: '90', marks: 5),
+        SadhanaSlab(upToAndIncluding: '100', marks: 0),
+        SadhanaSlab(marks: -5),
+      ],
+      configVersion: _configVersion,
       helperText: 'Minutes slept during the day',
     ),
     SadhanaActivityDefinition(
@@ -60,6 +87,17 @@ class MockSadhanaRepository implements SadhanaRepository {
       category: SadhanaCategory.body,
       valueType: SadhanaValueType.time,
       unit: SadhanaUnit.hhMm,
+      weeklyMaxMarks: 175,
+      notDoneValue: '23:59',
+      slabs: <SadhanaSlab>[
+        SadhanaSlab(upToAndIncluding: '21:30', marks: 25),
+        SadhanaSlab(upToAndIncluding: '21:45', marks: 20),
+        SadhanaSlab(upToAndIncluding: '22:00', marks: 15),
+        SadhanaSlab(upToAndIncluding: '22:15', marks: 5),
+        SadhanaSlab(upToAndIncluding: '22:20', marks: 0),
+        SadhanaSlab(marks: -5),
+      ],
+      configVersion: _configVersion,
     ),
     // SOUL
     SadhanaActivityDefinition(
@@ -69,6 +107,18 @@ class MockSadhanaRepository implements SadhanaRepository {
       category: SadhanaCategory.soul,
       valueType: SadhanaValueType.time,
       unit: SadhanaUnit.hhMm,
+      weeklyMaxMarks: 175,
+      notDoneValue: '23:59',
+      slabs: <SadhanaSlab>[
+        SadhanaSlab(upToAndIncluding: '06:30', marks: 25),
+        SadhanaSlab(upToAndIncluding: '10:00', marks: 20),
+        SadhanaSlab(upToAndIncluding: '13:00', marks: 15),
+        SadhanaSlab(upToAndIncluding: '15:00', marks: 10),
+        SadhanaSlab(upToAndIncluding: '18:00', marks: 5),
+        SadhanaSlab(upToAndIncluding: '21:00', marks: 0),
+        SadhanaSlab(marks: -5),
+      ],
+      configVersion: _configVersion,
     ),
     SadhanaActivityDefinition(
       id: 'act-reading',
@@ -79,7 +129,11 @@ class MockSadhanaRepository implements SadhanaRepository {
       unit: SadhanaUnit.minutes,
       minValue: 0,
       maxValue: 600,
-      helperText: 'Daily minutes read (weekly group target scored by server)',
+      weeklyMaxMarks: 120,
+      weeklyTarget: 270,
+      notDoneValue: 0,
+      configVersion: _configVersion,
+      helperText: 'Weekly target scored by server',
     ),
     SadhanaActivityDefinition(
       id: 'act-hearing',
@@ -90,6 +144,10 @@ class MockSadhanaRepository implements SadhanaRepository {
       unit: SadhanaUnit.minutes,
       minValue: 0,
       maxValue: 600,
+      weeklyMaxMarks: 30,
+      weeklyTarget: 180,
+      notDoneValue: 0,
+      configVersion: _configVersion,
     ),
     SadhanaActivityDefinition(
       id: 'act-common-class',
@@ -98,6 +156,9 @@ class MockSadhanaRepository implements SadhanaRepository {
       category: SadhanaCategory.soul,
       valueType: SadhanaValueType.boolean,
       unit: SadhanaUnit.boolean,
+      weeklyMaxMarks: 10,
+      notDoneValue: false,
+      configVersion: _configVersion,
       helperText: 'Once a week',
     ),
     SadhanaActivityDefinition(
@@ -108,6 +169,9 @@ class MockSadhanaRepository implements SadhanaRepository {
       valueType: SadhanaValueType.enumValue,
       unit: SadhanaUnit.status,
       allowedValues: <String>['ON_TIME', 'LATE', 'ABSENT'],
+      weeklyMaxMarks: 35,
+      notDoneValue: 'ABSENT',
+      configVersion: _configVersion,
     ),
     SadhanaActivityDefinition(
       id: 'act-morning-class',
@@ -117,6 +181,9 @@ class MockSadhanaRepository implements SadhanaRepository {
       valueType: SadhanaValueType.enumValue,
       unit: SadhanaUnit.status,
       allowedValues: <String>['ON_TIME', 'LATE', 'ABSENT'],
+      weeklyMaxMarks: 35,
+      notDoneValue: 'ABSENT',
+      configVersion: _configVersion,
     ),
     SadhanaActivityDefinition(
       id: 'act-shikshashtakam',
@@ -126,8 +193,11 @@ class MockSadhanaRepository implements SadhanaRepository {
       valueType: SadhanaValueType.enumValue,
       unit: SadhanaUnit.status,
       allowedValues: <String>['ON_TIME', 'LATE', 'ABSENT'],
+      weeklyMaxMarks: 35,
+      notDoneValue: 'ABSENT',
+      configVersion: _configVersion,
     ),
-    // STUDIES & CLEANLINESS
+    // STUDIES & CLEANLINESS (Yudhishtir omits STUDY_HOURS; max 115 vs 170)
     SadhanaActivityDefinition(
       id: 'act-study',
       code: 'STUDY_HOURS',
@@ -137,27 +207,11 @@ class MockSadhanaRepository implements SadhanaRepository {
       unit: SadhanaUnit.hours,
       minValue: 0,
       maxValue: 18,
-      helperText: 'Common 5-hour target per SRS 9.8 (tracked separately)',
-    ),
-    SadhanaActivityDefinition(
-      id: 'act-bunks',
-      code: 'COLLEGE_CLASS_BUNKS',
-      name: 'College Class Bunks',
-      category: SadhanaCategory.studiesAndCleanliness,
-      valueType: SadhanaValueType.integer,
-      unit: SadhanaUnit.count,
-      minValue: 0,
-      maxValue: 10,
-    ),
-    SadhanaActivityDefinition(
-      id: 'act-sleeps',
-      code: 'COLLEGE_CLASS_SLEEPS',
-      name: 'College Class Sleeps',
-      category: SadhanaCategory.studiesAndCleanliness,
-      valueType: SadhanaValueType.integer,
-      unit: SadhanaUnit.count,
-      minValue: 0,
-      maxValue: 10,
+      weeklyMaxMarks: 55,
+      weeklyTarget: 30,
+      notDoneValue: 0.0,
+      configVersion: _configVersion,
+      helperText: 'Tracked separately from cleanliness',
     ),
     SadhanaActivityDefinition(
       id: 'act-cleanliness',
@@ -166,6 +220,9 @@ class MockSadhanaRepository implements SadhanaRepository {
       category: SadhanaCategory.studiesAndCleanliness,
       valueType: SadhanaValueType.boolean,
       unit: SadhanaUnit.boolean,
+      weeklyMaxMarks: 35,
+      notDoneValue: false,
+      configVersion: _configVersion,
       helperText: 'Fresh dhoti-kurta in MP; bath if slept > 1 hr',
     ),
     SadhanaActivityDefinition(
@@ -175,15 +232,24 @@ class MockSadhanaRepository implements SadhanaRepository {
       category: SadhanaCategory.studiesAndCleanliness,
       valueType: SadhanaValueType.boolean,
       unit: SadhanaUnit.boolean,
+      weeklyMaxMarks: 35,
+      notDoneValue: false,
+      configVersion: _configVersion,
     ),
     SadhanaActivityDefinition(
       id: 'act-skill-learning',
       code: 'SKILL_LEARNING',
       name: 'Skill Learning',
       category: SadhanaCategory.studiesAndCleanliness,
-      valueType: SadhanaValueType.boolean,
-      unit: SadhanaUnit.boolean,
-      helperText: 'TODO: Confirm boolean vs hours with workbook',
+      valueType: SadhanaValueType.integer,
+      unit: SadhanaUnit.minutes,
+      minValue: 0,
+      maxValue: 480,
+      weeklyMaxMarks: 10,
+      weeklyTarget: 600,
+      notDoneValue: 0,
+      configVersion: _configVersion,
+      helperText: 'Minutes practiced today (600 min/week target)',
     ),
   ];
 
@@ -191,7 +257,6 @@ class MockSadhanaRepository implements SadhanaRepository {
     final todayIst = AppDateTimeUtils.todayIstDate();
     final currentWeekStart = AppDateTimeUtils.weekStartMonday(todayIst);
 
-    // Seed 2 recent entries in current open week.
     _addMockEntry(
       date: currentWeekStart,
       score: 112,
@@ -206,7 +271,6 @@ class MockSadhanaRepository implements SadhanaRepository {
       );
     }
 
-    // Seed locked entries in the previous 3 weeks for history & pagination testing.
     for (var weeksAgo = 1; weeksAgo <= 3; weeksAgo++) {
       final start = currentWeekStart.subtract(Duration(days: 7 * weeksAgo));
       for (var day = 0; day < 7; day++) {
@@ -243,21 +307,25 @@ class MockSadhanaRepository implements SadhanaRepository {
         activityId: 'act-wake-up',
         activityName: 'Wake Up Time',
         value: '04:00',
+        marks: 20,
       ),
       const SadhanaActivityValue(
         activityId: 'act-day-rest',
         activityName: 'Day Rest',
         value: 45,
+        marks: 20,
       ),
       const SadhanaActivityValue(
         activityId: 'act-to-bed',
         activityName: 'To Bed Time',
         value: '21:40',
+        marks: 20,
       ),
       const SadhanaActivityValue(
         activityId: 'act-japa',
         activityName: 'Japa Completion Time',
         value: '06:20',
+        marks: 25,
       ),
       const SadhanaActivityValue(
         activityId: 'act-reading',
@@ -278,16 +346,19 @@ class MockSadhanaRepository implements SadhanaRepository {
         activityId: 'act-mangal-arti',
         activityName: 'Mangal Arti + NA + TA',
         value: 'ON_TIME',
+        marks: 5,
       ),
       const SadhanaActivityValue(
         activityId: 'act-morning-class',
         activityName: 'Morning Class',
         value: 'ON_TIME',
+        marks: 5,
       ),
       const SadhanaActivityValue(
         activityId: 'act-shikshashtakam',
         activityName: 'Shikshashtakam Reporting',
         value: 'ON_TIME',
+        marks: 5,
       ),
       const SadhanaActivityValue(
         activityId: 'act-study',
@@ -295,29 +366,21 @@ class MockSadhanaRepository implements SadhanaRepository {
         value: 5.0,
       ),
       const SadhanaActivityValue(
-        activityId: 'act-bunks',
-        activityName: 'College Class Bunks',
-        value: 0,
-      ),
-      const SadhanaActivityValue(
-        activityId: 'act-sleeps',
-        activityName: 'College Class Sleeps',
-        value: 0,
-      ),
-      const SadhanaActivityValue(
         activityId: 'act-cleanliness',
         activityName: 'Cleanliness',
         value: true,
+        marks: 5,
       ),
       const SadhanaActivityValue(
         activityId: 'act-cleaning-area',
         activityName: 'Cleaning Allotted Area',
         value: true,
+        marks: 5,
       ),
       const SadhanaActivityValue(
         activityId: 'act-skill-learning',
         activityName: 'Skill Learning',
-        value: false,
+        value: 30,
       ),
     ];
 
@@ -327,6 +390,9 @@ class MockSadhanaRepository implements SadhanaRepository {
       entryDate: date,
       activities: values,
       calculatedScore: score,
+      cardFillingMarks: 5,
+      late: false,
+      configVersion: _configVersion,
       locked: locked,
       lockedAt: lockUtc,
       remarks: remarks,
@@ -358,6 +424,33 @@ class MockSadhanaRepository implements SadhanaRepository {
     return score.clamp(0, 145).toDouble();
   }
 
+  List<CategoryScoreSummary> _mockCategorySummaries(int entryCount) {
+    final factor = entryCount == 0 ? 0.0 : (entryCount / 7.0).clamp(0.0, 1.0);
+    final bodyPct = double.parse((82.0 * factor).toStringAsFixed(2));
+    final soulPct = double.parse((88.5 * factor).toStringAsFixed(2));
+    final studyPct = double.parse((79.0 * factor).toStringAsFixed(2));
+    return <CategoryScoreSummary>[
+      CategoryScoreSummary(
+        category: SadhanaCategory.body,
+        marksObtained: double.parse((525 * bodyPct / 100).toStringAsFixed(1)),
+        maxMarks: 525,
+        percentage: bodyPct,
+      ),
+      CategoryScoreSummary(
+        category: SadhanaCategory.soul,
+        marksObtained: double.parse((440 * soulPct / 100).toStringAsFixed(1)),
+        maxMarks: 440,
+        percentage: soulPct,
+      ),
+      CategoryScoreSummary(
+        category: SadhanaCategory.studiesAndCleanliness,
+        marksObtained: double.parse((170 * studyPct / 100).toStringAsFixed(1)),
+        maxMarks: 170,
+        percentage: studyPct,
+      ),
+    ];
+  }
+
   Future<void> _delay() async {
     if (simulatedDelay > Duration.zero) {
       await Future<void>.delayed(simulatedDelay);
@@ -365,9 +458,42 @@ class MockSadhanaRepository implements SadhanaRepository {
   }
 
   @override
-  Future<SadhanaResult<List<SadhanaActivityDefinition>>> fetchActivities() async {
+  Future<SadhanaResult<List<SadhanaActivityDefinition>>> fetchActivities({
+    String? groupId,
+  }) async {
     await _delay();
-    return const SadhanaSuccess<List<SadhanaActivityDefinition>>(activities);
+    final lower = (groupId ?? '').toLowerCase();
+    final isYudhishtir = lower.contains('yudhishtir');
+    final isNakula = lower.contains('nakula');
+    final list = <SadhanaActivityDefinition>[];
+    for (final act in activities) {
+      if (act.code == 'STUDY_HOURS') {
+        if (isYudhishtir) continue;
+        final target = isNakula ? 13.0 : 30.0;
+        list.add(
+          SadhanaActivityDefinition(
+            id: act.id,
+            code: act.code,
+            name: act.name,
+            category: act.category,
+            valueType: act.valueType,
+            unit: act.unit,
+            allowedValues: act.allowedValues,
+            minValue: act.minValue,
+            maxValue: act.maxValue,
+            weeklyMaxMarks: act.weeklyMaxMarks,
+            weeklyTarget: target,
+            notDoneValue: act.notDoneValue,
+            slabs: act.slabs,
+            configVersion: act.configVersion,
+            helperText: act.helperText,
+          ),
+        );
+      } else {
+        list.add(act);
+      }
+    }
+    return SadhanaSuccess<List<SadhanaActivityDefinition>>(list);
   }
 
   @override
@@ -383,10 +509,14 @@ class MockSadhanaRepository implements SadhanaRepository {
     final end = start.add(const Duration(days: 6));
     final nowUtc = _clock().toUtc();
     final locked = AppDateTimeUtils.isPastSadhanaLock(nowUtc, start);
-    final lockUtc = locked ? AppDateTimeUtils.sadhanaLockDeadlineUtc(start) : null;
+    final lockUtc =
+        locked ? AppDateTimeUtils.sadhanaLockDeadlineUtc(start) : null;
 
     final weekEntries = <SadhanaEntry>[];
     var total = 0.0;
+    var readingMins = 0.0;
+    var hearingMins = 0.0;
+
     for (var i = 0; i < 7; i++) {
       final day = start.add(Duration(days: i));
       final key = AppDateTimeUtils.formatDateForApi(day);
@@ -400,6 +530,10 @@ class MockSadhanaRepository implements SadhanaRepository {
                 entryDate: entry.entryDate,
                 activities: entry.activities,
                 calculatedScore: entry.calculatedScore,
+                cardFillingMarks: entry.cardFillingMarks,
+                late: entry.late,
+                configVersion: entry.configVersion,
+                categorySummaries: entry.categorySummaries,
                 locked: locked,
                 lockedAt: lockUtc,
                 remarks: entry.remarks,
@@ -408,8 +542,26 @@ class MockSadhanaRepository implements SadhanaRepository {
               );
         weekEntries.add(effective);
         total += effective.calculatedScore;
+        for (final act in effective.activities) {
+          if (act.activityId == 'act-reading' && act.value is num) {
+            readingMins += (act.value as num).toDouble();
+          } else if (act.activityId == 'act-hearing' && act.value is num) {
+            hearingMins += (act.value as num).toDouble();
+          }
+        }
       }
     }
+
+    final categories = _mockCategorySummaries(weekEntries.length);
+    final finalPct = weekEntries.isEmpty
+        ? 0.0
+        : double.parse(
+            ((categories[0].percentage +
+                        categories[1].percentage +
+                        categories[2].percentage) /
+                    3)
+                .toStringAsFixed(2),
+          );
 
     return SadhanaSuccess<SadhanaWeek>(
       SadhanaWeek(
@@ -418,6 +570,27 @@ class MockSadhanaRepository implements SadhanaRepository {
         locked: locked,
         lockedAt: lockUtc,
         weeklyTotalScore: total,
+        finalWeeklyPercentage: finalPct,
+        configVersion: _configVersion,
+        categorySummaries: categories,
+        weeklyTargetProgress: <WeeklyTargetProgress>[
+          WeeklyTargetProgress(
+            activityCode: 'SP_BOOK_READING_MINUTES',
+            activityName: 'SP Book Reading',
+            totalSoFar: readingMins,
+            weeklyTarget: 270,
+            maxMarks: 120,
+            marksSoFar: (readingMins / 270 * 120).clamp(0, 120),
+          ),
+          WeeklyTargetProgress(
+            activityCode: 'PRESCRIBED_HEARING_MINUTES',
+            activityName: 'Prescribed Lecture Hearing',
+            totalSoFar: hearingMins,
+            weeklyTarget: 180,
+            maxMarks: 30,
+            marksSoFar: (hearingMins / 180 * 30).clamp(0, 30),
+          ),
+        ],
         entries: weekEntries,
       ),
     );
@@ -428,6 +601,24 @@ class MockSadhanaRepository implements SadhanaRepository {
     SadhanaEntryCreateRequestDto request,
   ) async {
     await _delay();
+    final nowUtc = _clock().toUtc();
+    final isLocked =
+        AppDateTimeUtils.isPastSadhanaLock(nowUtc, request.entryDate);
+    if (isLocked) {
+      return SadhanaError<SadhanaEntry>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Conflict',
+            status: 409,
+            detail:
+                'This week is permanently locked at Tuesday 12:00 AM IST. New entries are not allowed.',
+            code: 'WEEK_LOCKED',
+          ),
+        ),
+      );
+    }
+
     final key = AppDateTimeUtils.formatDateForApi(request.entryDate);
     if (_entriesByDateKey.containsKey(key)) {
       return SadhanaError<SadhanaEntry>(
@@ -443,9 +634,6 @@ class MockSadhanaRepository implements SadhanaRepository {
       );
     }
 
-    final nowUtc = _clock().toUtc();
-    final isLocked =
-        AppDateTimeUtils.isPastSadhanaLock(nowUtc, request.entryDate);
     final nameById = <String, String>{
       for (final a in activities) a.id: a.name,
     };
@@ -469,10 +657,10 @@ class MockSadhanaRepository implements SadhanaRepository {
           )
           .toList(growable: false),
       calculatedScore: _mockCalculateScore(request.activities),
-      locked: isLocked,
-      lockedAt: isLocked
-          ? AppDateTimeUtils.sadhanaLockDeadlineUtc(request.entryDate)
-          : null,
+      cardFillingMarks: 5,
+      late: false,
+      configVersion: _configVersion,
+      locked: false,
       remarks: request.remarks,
       createdAt: nowUtc,
       updatedAt: nowUtc,
@@ -484,9 +672,7 @@ class MockSadhanaRepository implements SadhanaRepository {
         id: 'aud-$id-1',
         action: 'CREATED',
         actorName: 'Mock Devotee',
-        newValue: isLocked
-            ? 'Late historical entry recorded (0 card-filling marks)'
-            : 'Daily entry submitted',
+        newValue: 'Daily entry submitted',
         timestamp: nowUtc,
       ),
     ];
@@ -534,7 +720,7 @@ class MockSadhanaRepository implements SadhanaRepository {
             title: 'Conflict',
             status: 409,
             detail:
-                'This week is permanently locked after Monday 11:59 PM IST and cannot be edited.',
+                'This week is permanently locked at Tuesday 12:00 AM IST and cannot be edited.',
             code: 'WEEK_LOCKED',
           ),
         ),
@@ -559,9 +745,12 @@ class MockSadhanaRepository implements SadhanaRepository {
           )
           .toList(growable: false),
       calculatedScore: _mockCalculateScore(request.activities),
+      cardFillingMarks: existing.cardFillingMarks,
+      late: existing.late,
+      configVersion: _configVersion,
       locked: false,
       remarks: request.remarks ?? existing.remarks,
-      createdAt: existing.createdAt, // preserve original submission timestamp
+      createdAt: existing.createdAt,
       updatedAt: nowUtc,
     );
 
@@ -627,12 +816,12 @@ class MockSadhanaRepository implements SadhanaRepository {
     var weekScore = 0.0;
     for (final entry in _entriesByDateKey.values) {
       if (!entry.entryDate.isBefore(currentWeekStart) &&
-          !entry.entryDate.isAfter(currentWeekStart.add(const Duration(days: 6)))) {
+          !entry.entryDate
+              .isAfter(currentWeekStart.add(const Duration(days: 6)))) {
         weekScore += entry.calculatedScore;
       }
     }
 
-    // Monthly average excludes current incomplete week (Option A).
     final completedEntries = _entriesByDateKey.values
         .where((e) => e.entryDate.isBefore(currentWeekStart))
         .toList();
@@ -647,6 +836,26 @@ class MockSadhanaRepository implements SadhanaRepository {
       SadhanaScoreSummary(
         currentWeekScore: weekScore,
         currentMonthAverage: double.parse(avg.toStringAsFixed(1)),
+      ),
+    );
+  }
+
+  @override
+  Future<SadhanaResult<SadhanaStats?>> fetchStats({String? month}) async {
+    if (!FeatureFlags.sadhanaStats) {
+      return const SadhanaSuccess<SadhanaStats?>(null);
+    }
+    await _delay();
+    return SadhanaSuccess<SadhanaStats?>(
+      SadhanaStats(
+        currentStreakDays: 12,
+        bestStreakDays: 21,
+        totalDaysFilled: _entriesByDateKey.length,
+        daysFilledInMonth: 18,
+        eligibleDaysInMonth: 22,
+        monthlyConsistencyPercent: 81.82,
+        previousMonthDaysFilled: 28,
+        asOfIstDate: AppDateTimeUtils.todayIstDate(),
       ),
     );
   }

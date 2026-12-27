@@ -1,263 +1,289 @@
+import '../../../core/config/feature_flags.dart';
 import '../../../core/network/app_failure.dart';
 import '../../../core/network/problem_detail.dart';
 import '../../../core/utils/date_time_utils.dart';
+import '../../../shared/models/decision_request.dart';
+import '../../profile/domain/profile_models.dart';
 import '../domain/seva_models.dart';
 import 'seva_dtos.dart';
 import 'seva_repository.dart';
 
-/// Deterministic mock seeded from the uploaded Seva Roster workbook
-/// (`Format` / `14 to 20th Dec` sheets).
-///
-/// TODO: Replace seed catalogue and slots once Seva workbook details are
-/// finalised in `openapi.yaml`.
+/// Deterministic mock implementing Seva v2 (`openapi.yaml` v0.4.0):
+/// - 10 default Sevas (`capacityPerDay`, `frequencyLimit`, `offeringWindow`).
+/// - Seva weeks keyed by Monday; next week opens **Saturday 00:00:00 IST**.
+/// - Merged 9-value `SevaAssignmentDataStatus` including `RELEASED`.
+/// - Completion reporting + resubmission after rejection.
+/// - Late reports awaiting verification count toward weekly minimum; rejecting
+///   after week end excludes the Seva from the weekly count.
 class MockSevaRepository implements SevaRepository {
   MockSevaRepository({
-    this.simulatedDelay = const Duration(milliseconds: 350),
+    this.simulatedDelay = const Duration(milliseconds: 250),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
-    _seedData();
+  }) : _clock = clock ?? _defaultClock {
+    _seedInitialData();
   }
+
+  static DateTime _defaultClock() => DateTime.now().toUtc();
 
   final Duration simulatedDelay;
   final DateTime Function() _clock;
 
-  static const String _mockDevoteeId = '00000000-0000-4000-8000-000000000001';
-  static const String _mockDevoteeName = 'Mock Devotee';
+  static const String mockUserId = '00000000-0000-4000-8000-000000000001';
+  static const String mockUserName = 'Mock Devotee';
 
-  static const List<SevaCatalogueItem> _catalogue = <SevaCatalogueItem>[
+  /// Default 10 Sevas matching BUSINESS_LOGIC_REFERENCE §8–9.
+  /// Confirmed: Prasadam Area Cleaning default daily capacity = 2.
+  static const List<SevaCatalogueItem> catalogueSeed = <SevaCatalogueItem>[
     SevaCatalogueItem(
-      id: 'seva-altar',
-      name: 'Altar Cleaning',
-      description: 'Daily altar preparation and cleaning',
+      id: 'seva-prasadam-area',
+      name: 'Prasadam Area Cleaning',
+      description: 'Clean and organise the prasadam hall.',
+      capacityPerDay: 2,
+      active: true,
+    ),
+    SevaCatalogueItem(
+      id: 'seva-corridor-area',
+      name: 'Corridor Area',
+      description: 'Broom and mop the corridor.',
+      capacityPerDay: 2,
+      frequencyLimit: SevaFrequencyLimit(scope: 'CENTRE', maxDaysPerWeek: 2),
+      active: true,
+    ),
+    SevaCatalogueItem(
+      id: 'seva-temple-hall',
+      name: 'Temple Hall',
+      description: 'Prepare and tidy the temple hall.',
+      capacityPerDay: 1,
+      active: true,
+    ),
+    SevaCatalogueItem(
+      id: 'seva-outside-area',
+      name: 'Outside Area',
+      description: 'Maintain outside premises.',
+      capacityPerDay: 1,
+      frequencyLimit: SevaFrequencyLimit(scope: 'CENTRE', maxDaysPerWeek: 2),
+      active: true,
+    ),
+    SevaCatalogueItem(
+      id: 'seva-basin-cleaning',
+      name: 'Basin Cleaning',
+      description: 'Wash and sanitise hand-wash basins.',
+      capacityPerDay: 1,
+      active: true,
+    ),
+    SevaCatalogueItem(
+      id: 'seva-vegetables',
+      name: 'Vegetables Purchasing',
+      description: 'Purchase fresh vegetables for the kitchen.',
+      capacityPerDay: 1,
+      frequencyLimit: SevaFrequencyLimit(scope: 'CENTRE', maxDaysPerWeek: 1),
       active: true,
     ),
     SevaCatalogueItem(
       id: 'seva-morning-offering',
       name: 'Morning Offering',
-      description: 'Notification window: 5:00 AM – 10:00 AM IST',
+      description: 'Morning deity offering preparation and distribution.',
+      capacityPerDay: 1,
+      offeringWindow: SevaOfferingWindow(
+        type: SevaOfferingWindowType.morningOffering,
+        startTimeIst: '05:00',
+        endTimeIst: '10:00',
+      ),
       active: true,
     ),
     SevaCatalogueItem(
       id: 'seva-noon-offering',
       name: 'Noon Offering',
-      description: 'Notification window: 11:00 AM – 3:00 PM IST',
+      description: 'Noon deity offering preparation and distribution.',
+      capacityPerDay: 1,
+      offeringWindow: SevaOfferingWindow(
+        type: SevaOfferingWindowType.noonOffering,
+        startTimeIst: '11:00',
+        endTimeIst: '15:00',
+      ),
       active: true,
     ),
     SevaCatalogueItem(
       id: 'seva-evening-offering',
       name: 'Evening Offering',
-      description: 'Notification window: 5:00 PM – 9:00 PM IST',
+      description: 'Evening deity offering preparation and distribution.',
+      capacityPerDay: 1,
+      offeringWindow: SevaOfferingWindow(
+        type: SevaOfferingWindowType.eveningOffering,
+        startTimeIst: '17:00',
+        endTimeIst: '21:00',
+      ),
       active: true,
     ),
     SevaCatalogueItem(
-      id: 'seva-deity-plate',
-      name: 'Deity Plate',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-book-reading',
-      name: 'Book Reading',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-temple-hall',
-      name: 'Temple Hall Morning',
-      description: 'Capacity guidance: 1 devotee',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-prasadam-area',
-      name: 'Prasadam Area Cleaning',
-      description: 'Capacity guidance: 2 devotees',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-basin',
-      name: 'Basin Cleaning',
-      description: 'Available to all four groups',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-backside',
-      name: 'Backside Area',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-outside',
-      name: 'Outside Area (Sleeper Stand & Bike Parking)',
-      description: 'Available to all four groups; max 2 times/week guidance',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-veg',
-      name: 'Vegetables Purchasing',
-      description: 'Max 1 time/week guidance',
+      id: 'seva-altar-cleaning',
+      name: 'Altar Cleaning',
+      description: 'Assist with daily altar cleanliness.',
+      capacityPerDay: 1,
       active: true,
     ),
   ];
 
-  static const List<SevaSlot> _slots = <SevaSlot>[
-    SevaSlot(
-      id: 'slot-morning',
-      name: 'Morning',
-      startTime: '05:00',
-      endTime: '10:00',
-      capacity: 2,
-      assignedCount: 1,
-      active: true,
-    ),
-    SevaSlot(
-      id: 'slot-noon',
-      name: 'Noon',
-      startTime: '11:00',
-      endTime: '15:00',
-      capacity: 2,
-      assignedCount: 1,
-      active: true,
-    ),
-    SevaSlot(
-      id: 'slot-evening',
-      name: 'Evening',
-      startTime: '17:00',
-      endTime: '21:00',
-      capacity: 2,
-      assignedCount: 0,
-      active: true,
-    ),
-  ];
-
-  final List<SevaRequest> _requests = <SevaRequest>[];
-  final List<SevaAssignment> _assignments = <SevaAssignment>[];
+  final List<SevaAssignmentData> _assignments = <SevaAssignmentData>[];
   final List<SevaCompletion> _completions = <SevaCompletion>[];
-  final List<SevaChangeRequest> _changeRequests = <SevaChangeRequest>[];
-  int _seq = 100;
+  final List<SevaReplacementRequestData> _replacements =
+      <SevaReplacementRequestData>[];
+  int _nextId = 100;
 
-  void _seedData() {
-    final today = AppDateTimeUtils.todayIstDate();
+  DateTime _todayIst() {
+    final ist = AppDateTimeUtils.toIstWallClock(_clock());
+    return DateTime(ist.year, ist.month, ist.day);
+  }
+
+  DateTime _weekOpensUtc(DateTime weekStartMonday) {
+    final prevSat = weekStartMonday.subtract(const Duration(days: 2));
+    return AppDateTimeUtils.istComponentsToUtc(
+      year: prevSat.year,
+      month: prevSat.month,
+      day: prevSat.day,
+      hour: 0,
+      minute: 0,
+      second: 0,
+    );
+  }
+
+  DateTime _weekLocksUtc(DateTime weekStartMonday) {
+    final nextMon = weekStartMonday.add(const Duration(days: 7));
+    return AppDateTimeUtils.istComponentsToUtc(
+      year: nextMon.year,
+      month: nextMon.month,
+      day: nextMon.day,
+      hour: 0,
+      minute: 0,
+      second: 0,
+    );
+  }
+
+  SevaWeekStatus _computeWeekStatus(DateTime weekStartMonday) {
+    final nowUtc = _clock().toUtc();
+    final opensUtc = _weekOpensUtc(weekStartMonday);
+    final startUtc = AppDateTimeUtils.istComponentsToUtc(
+      year: weekStartMonday.year,
+      month: weekStartMonday.month,
+      day: weekStartMonday.day,
+      hour: 0,
+      minute: 0,
+      second: 0,
+    );
+    final locksUtc = _weekLocksUtc(weekStartMonday);
+
+    if (!nowUtc.isBefore(locksUtc)) return SevaWeekStatus.locked;
+    if (!nowUtc.isBefore(startUtc)) return SevaWeekStatus.ongoing;
+    if (!nowUtc.isBefore(opensUtc)) return SevaWeekStatus.requestsOpen;
+    return SevaWeekStatus.upcoming;
+  }
+
+  void _seedInitialData() {
+    final today = _todayIst();
     final weekStart = AppDateTimeUtils.weekStartMonday(today);
+    final prevWeekEnd = weekStart.subtract(const Duration(days: 2));
 
-    // Seed requests (including PENDING and ALTERNATIVE_SEVA_ASSIGNED).
-    _requests.addAll(<SevaRequest>[
-      SevaRequest(
-        id: 'req-1',
-        devoteeId: _mockDevoteeId,
-        devoteeName: _mockDevoteeName,
-        sevaId: 'seva-morning-offering',
-        sevaName: 'Morning Offering',
-        slotId: 'slot-morning',
-        slotName: 'Morning',
-        requestedDate: today.add(const Duration(days: 2)),
-        status: SevaRequestStatus.pending,
-        remarks: 'Available before morning class',
-        createdAt: _clock().toUtc().subtract(const Duration(hours: 10)),
-      ),
-      SevaRequest(
-        id: 'req-2',
-        devoteeId: _mockDevoteeId,
-        devoteeName: _mockDevoteeName,
-        sevaId: 'seva-temple-hall',
-        sevaName: 'Temple Hall Morning',
-        slotId: 'slot-morning',
-        slotName: 'Morning',
-        requestedDate: weekStart.add(const Duration(days: 1)),
-        status: SevaRequestStatus.alternativeSevaAssigned,
-        remarks: 'Assigned Prasadam Area Cleaning instead',
-        createdAt: _clock().toUtc().subtract(const Duration(days: 2)),
-      ),
-    ]);
-
-    // Seed own assignments + weekly roster entries.
-    _assignments.addAll(<SevaAssignment>[
-      SevaAssignment(
+    _assignments.addAll(<SevaAssignmentData>[
+      SevaAssignmentData(
         id: 'asg-1',
-        devoteeId: _mockDevoteeId,
-        devoteeName: _mockDevoteeName,
+        devoteeId: mockUserId,
+        devoteeName: mockUserName,
         sevaId: 'seva-morning-offering',
         sevaName: 'Morning Offering',
-        assignmentDate: today,
-        slot: _slots[0],
-        status: SevaAssignmentStatus.assigned,
+        assignmentDate: weekStart,
+        status: SevaAssignmentDataStatus.assigned,
       ),
-      SevaAssignment(
+      SevaAssignmentData(
         id: 'asg-2',
-        devoteeId: _mockDevoteeId,
-        devoteeName: _mockDevoteeName,
+        devoteeId: mockUserId,
+        devoteeName: mockUserName,
         sevaId: 'seva-prasadam-area',
-        sevaName: 'Prasadam Area Cleaning',
+        sevaName: 'Prasadam Hall Area',
         assignmentDate: weekStart.add(const Duration(days: 1)),
-        slot: _slots[2],
-        status: SevaAssignmentStatus.assigned,
+        status: SevaAssignmentDataStatus.awaitingVerification,
       ),
-      SevaAssignment(
+      SevaAssignmentData(
         id: 'asg-3',
-        devoteeId: _mockDevoteeId,
-        devoteeName: _mockDevoteeName,
+        devoteeId: mockUserId,
+        devoteeName: mockUserName,
         sevaId: 'seva-noon-offering',
         sevaName: 'Noon Offering',
-        assignmentDate: weekStart.subtract(const Duration(days: 2)),
-        slot: _slots[1],
-        status: SevaAssignmentStatus.rejected,
+        assignmentDate: prevWeekEnd,
+        status: SevaAssignmentDataStatus.rejected,
       ),
-      SevaAssignment(
+      SevaAssignmentData(
         id: 'asg-4',
-        devoteeId: 'u-other-1',
-        devoteeName: 'Dhruv Pr',
-        sevaId: 'seva-altar',
-        sevaName: 'Altar Cleaning',
-        assignmentDate: weekStart,
-        slot: _slots[0],
-        status: SevaAssignmentStatus.verified,
+        devoteeId: mockUserId,
+        devoteeName: mockUserName,
+        sevaId: 'seva-outside-area',
+        sevaName: 'Outside Area',
+        assignmentDate: weekStart.add(const Duration(days: 3)),
+        status: SevaAssignmentDataStatus.released,
       ),
-      SevaAssignment(
+      SevaAssignmentData(
         id: 'asg-5',
-        devoteeId: 'u-other-2',
+        devoteeId: 'u-dhruv',
+        devoteeName: 'Dhruv Pr',
+        sevaId: 'seva-prasadam-area',
+        sevaName: 'Prasadam Hall Area',
+        assignmentDate: weekStart.add(const Duration(days: 1)),
+        status: SevaAssignmentDataStatus.verified,
+      ),
+      SevaAssignmentData(
+        id: 'asg-6',
+        devoteeId: 'u-shravan',
         devoteeName: 'Shravan Pr',
         sevaId: 'seva-evening-offering',
         sevaName: 'Evening Offering',
         assignmentDate: weekStart,
-        slot: _slots[2],
-        status: SevaAssignmentStatus.verified,
+        status: SevaAssignmentDataStatus.verified,
       ),
-      SevaAssignment(
-        id: 'asg-6',
-        devoteeId: 'u-other-3',
-        devoteeName: 'Utkarsh Pr',
-        sevaId: 'seva-deity-plate',
-        sevaName: 'Deity Plate',
+      SevaAssignmentData(
+        id: 'asg-7',
+        devoteeId: 'u-ravi',
+        devoteeName: 'Ravi Pr',
+        sevaId: 'seva-temple-hall',
+        sevaName: 'Temple Hall',
         assignmentDate: weekStart.add(const Duration(days: 2)),
-        slot: _slots[1],
-        status: SevaAssignmentStatus.assigned,
+        status: SevaAssignmentDataStatus.lateVerified,
       ),
     ]);
 
     _completions.addAll(<SevaCompletion>[
       SevaCompletion(
         id: 'cmp-1',
-        assignmentId: 'asg-3',
+        assignmentId: 'asg-2',
         completed: true,
-        reportedAt: _clock().toUtc().subtract(const Duration(days: 2)),
-        verificationStatus: SevaVerificationStatus.rejected,
-        remarks: 'Completed noon offering',
-        rejectionReason:
-            'Offering was reported late after kitchen handover — please confirm timing with IM.',
+        reportedAt: _clock().subtract(const Duration(hours: 6)),
+        verificationStatus: SevaVerificationStatus.awaitingVerification,
+        remarks: 'Completed hall sweeping and wiping.',
       ),
       SevaCompletion(
         id: 'cmp-2',
-        assignmentId: 'asg-old-1',
+        assignmentId: 'asg-3',
         completed: true,
-        reportedAt: _clock().toUtc().subtract(const Duration(days: 6)),
-        verificationStatus: SevaVerificationStatus.verified,
-        remarks: 'Done on time',
-      ),
-      SevaCompletion(
-        id: 'cmp-3',
-        assignmentId: 'asg-old-2',
-        completed: true,
-        reportedAt: _clock().toUtc().subtract(const Duration(days: 8)),
-        verificationStatus: SevaVerificationStatus.lateVerified,
-        remarks: 'Reported next morning',
+        reportedAt: _clock().subtract(const Duration(days: 2)),
+        verificationStatus: SevaVerificationStatus.rejected,
+        remarks: 'Finished distribution.',
+        rejectionReason:
+            'Please check with the kitchen team before closing the offering table.',
       ),
     ]);
+
+    _replacements.add(
+      SevaReplacementRequestData(
+        id: 'rep-1',
+        assignmentId: 'asg-6',
+        sevaName: 'Evening Offering',
+        assignmentDate: weekStart.add(const Duration(days: 4)),
+        senderId: 'u-shravan',
+        senderName: 'Shravan Pr',
+        recipientId: mockUserId,
+        recipientName: mockUserName,
+        status: SevaReplacementStatus.pending,
+        createdAt: _clock().subtract(const Duration(hours: 3)),
+      ),
+    );
   }
 
   Future<void> _delay() async {
@@ -266,223 +292,108 @@ class MockSevaRepository implements SevaRepository {
     }
   }
 
-  @override
-  Future<SevaResult<List<SevaCatalogueItem>>> fetchCatalogue() async {
-    await _delay();
-    return const SevaSuccess<List<SevaCatalogueItem>>(_catalogue);
-  }
+  SevaError<T> _featureDisabled<T>(String feature) => SevaError<T>(
+        AppFailure.fromProblemDetail(
+          ProblemDetail(
+            type: 'about:blank',
+            title: 'Feature Disabled',
+            status: 501,
+            detail: '$feature is pending contract approval.',
+            code: 'FEATURE_DISABLED',
+          ),
+        ),
+      );
+
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   @override
-  Future<SevaResult<List<SevaSlot>>> fetchSlots({
-    DateTime? fromDate,
-    DateTime? toDate,
+  Future<SevaResult<List<SevaCatalogueItem>>> fetchCatalogue({
+    int page = 0,
+    int size = 50,
   }) async {
     await _delay();
-    return const SevaSuccess<List<SevaSlot>>(_slots);
+    return const SevaSuccess<List<SevaCatalogueItem>>(catalogueSeed);
   }
 
   @override
-  Future<SevaResult<SevaRequest>> createRequest(
-    SevaRequestCreateDto request,
-  ) async {
-    await _delay();
-    final seva = _catalogue.where((s) => s.id == request.sevaId).firstOrNull;
-    final slot = _slots.where((s) => s.id == request.slotId).firstOrNull;
-
-    final created = SevaRequest(
-      id: 'req-${_seq++}',
-      devoteeId: _mockDevoteeId,
-      devoteeName: _mockDevoteeName,
-      sevaId: request.sevaId,
-      sevaName: seva?.name ?? 'Seva',
-      slotId: request.slotId,
-      slotName: slot?.name ?? 'Slot',
-      requestedDate: request.requestedDate,
-      status: SevaRequestStatus.pending,
-      remarks: request.remarks,
-      createdAt: _clock().toUtc(),
-    );
-    _requests.insert(0, created);
-    return SevaSuccess<SevaRequest>(created);
-  }
-
-  @override
-  Future<SevaResult<List<SevaRequest>>> fetchMyRequests() async {
-    await _delay();
-    return SevaSuccess<List<SevaRequest>>(List<SevaRequest>.unmodifiable(_requests));
-  }
-
-  @override
-  Future<SevaResult<SevaRequest>> updateRequest(
-    String requestId,
-    SevaRequestUpdateDto request,
-  ) async {
-    await _delay();
-    final idx = _requests.indexWhere((r) => r.id == requestId);
-    if (idx == -1) {
-      return SevaError<SevaRequest>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Not Found',
-            status: 404,
-            detail: 'Seva request not found.',
-          ),
-        ),
-      );
-    }
-
-    final existing = _requests[idx];
-    if (!existing.canModify) {
-      return SevaError<SevaRequest>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Conflict',
-            status: 409,
-            detail: 'Only pending requests can be edited.',
-          ),
-        ),
-      );
-    }
-
-    final nextSevaId = request.sevaId ?? existing.sevaId;
-    final nextSlotId = request.slotId ?? existing.slotId;
-    final seva = _catalogue.where((s) => s.id == nextSevaId).firstOrNull;
-    final slot = _slots.where((s) => s.id == nextSlotId).firstOrNull;
-
-    final updated = SevaRequest(
-      id: existing.id,
-      devoteeId: existing.devoteeId,
-      devoteeName: existing.devoteeName,
-      sevaId: nextSevaId,
-      sevaName: seva?.name ?? existing.sevaName,
-      slotId: nextSlotId,
-      slotName: slot?.name ?? existing.slotName,
-      requestedDate: request.requestedDate ?? existing.requestedDate,
-      status: existing.status,
-      remarks: request.remarks ?? existing.remarks,
-      createdAt: existing.createdAt,
-    );
-    _requests[idx] = updated;
-    return SevaSuccess<SevaRequest>(updated);
-  }
-
-  @override
-  Future<SevaResult<void>> withdrawRequest(String requestId) async {
-    await _delay();
-    final idx = _requests.indexWhere((r) => r.id == requestId);
-    if (idx == -1) {
-      return SevaError<void>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Not Found',
-            status: 404,
-            detail: 'Seva request not found.',
-          ),
-        ),
-      );
-    }
-    final existing = _requests[idx];
-    if (!existing.canModify) {
-      return SevaError<void>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Conflict',
-            status: 409,
-            detail: 'Only pending requests can be withdrawn.',
-          ),
-        ),
-      );
-    }
-    _requests[idx] = SevaRequest(
-      id: existing.id,
-      devoteeId: existing.devoteeId,
-      devoteeName: existing.devoteeName,
-      sevaId: existing.sevaId,
-      sevaName: existing.sevaName,
-      slotId: existing.slotId,
-      slotName: existing.slotName,
-      requestedDate: existing.requestedDate,
-      status: SevaRequestStatus.withdrawn,
-      remarks: existing.remarks,
-      createdAt: existing.createdAt,
-    );
-    return const SevaSuccess<void>(null);
-  }
-
-  @override
-  Future<SevaResult<WeeklySevaRoster>> fetchWeeklyRoster(
+  Future<SevaResult<WeeklySevaRosterData>> fetchWeeklyRoster(
     DateTime weekStartDate,
   ) async {
     await _delay();
-    final start = AppDateTimeUtils.weekStartMonday(weekStartDate);
-    final end = start.add(const Duration(days: 6));
-    final list = _assignments
-        .where(
-          (a) =>
-              !a.assignmentDate.isBefore(start) &&
-              !a.assignmentDate.isAfter(end),
-        )
-        .toList()
-      ..sort((a, b) => a.assignmentDate.compareTo(b.assignmentDate));
+    final monday = AppDateTimeUtils.weekStartMonday(weekStartDate);
+    final sunday = monday.add(const Duration(days: 6));
+    final cells = <WeeklySevaRosterCell>[];
 
-    return SevaSuccess<WeeklySevaRoster>(
-      WeeklySevaRoster(
-        weekStartDate: start,
-        weekEndDate: end,
-        assignments: list,
+    for (var dayIndex = 0; dayIndex < 7; dayIndex++) {
+      final date = monday.add(Duration(days: dayIndex));
+      for (final item in catalogueSeed) {
+        final dayAssignments = _assignments
+            .where(
+              (a) =>
+                  a.sevaId == item.id &&
+                  _sameDay(a.assignmentDate, date) &&
+                  a.status != SevaAssignmentDataStatus.released,
+            )
+            .toList(growable: false);
+        final vacant =
+            (item.capacityPerDay - dayAssignments.length).clamp(0, item.capacityPerDay);
+        cells.add(
+          WeeklySevaRosterCell(
+            sevaId: item.id,
+            sevaName: item.name,
+            date: date,
+            capacity: item.capacityPerDay,
+            vacantCount: vacant,
+            assignments: dayAssignments,
+          ),
+        );
+      }
+    }
+
+    return SevaSuccess<WeeklySevaRosterData>(
+      WeeklySevaRosterData(
+        weekStartDate: monday,
+        weekEndDate: sunday,
+        cells: cells,
       ),
     );
   }
 
   @override
-  Future<SevaResult<List<SevaAssignment>>> fetchMyAssignments() async {
+  Future<SevaResult<List<SevaAssignmentData>>> fetchMyAssignments({
+    int page = 0,
+    int size = 50,
+  }) async {
     await _delay();
     final mine = _assignments
-        .where((a) => a.devoteeId == _mockDevoteeId)
-        .toList(growable: false);
-    return SevaSuccess<List<SevaAssignment>>(mine);
+        .where((a) => a.devoteeId == mockUserId)
+        .toList(growable: false)
+      ..sort((a, b) => a.assignmentDate.compareTo(b.assignmentDate));
+    return SevaSuccess<List<SevaAssignmentData>>(mine);
   }
 
   @override
-  Future<SevaResult<SevaChangeRequest>> createChangeRequest(
+  Future<SevaResult<SevaAssignmentData>> fetchAssignmentById(
     String assignmentId,
-    SevaAssignmentChangeRequestCreateDto request,
   ) async {
     await _delay();
-    if (request.reason.trim().length < 3) {
-      return SevaError<SevaChangeRequest>(
+    final found =
+        _assignments.where((a) => a.id == assignmentId).firstOrNull;
+    if (found == null) {
+      return SevaError<SevaAssignmentData>(
         AppFailure.fromProblemDetail(
           const ProblemDetail(
             type: 'about:blank',
-            title: 'Validation Failed',
-            status: 400,
-            detail: 'Please provide a reason (at least 3 characters).',
-            errors: <FieldError>[
-              FieldError(
-                field: 'reason',
-                message: 'Reason must be at least 3 characters.',
-              ),
-            ],
+            title: 'Not Found',
+            status: 404,
+            detail: 'Seva assignment not found.',
+            code: 'NOT_FOUND',
           ),
         ),
       );
     }
-    final created = SevaChangeRequest(
-      id: 'chg-${_seq++}',
-      assignmentId: assignmentId,
-      devoteeId: _mockDevoteeId,
-      requestedSlotId: request.requestedSlotId,
-      requestedDate: request.requestedDate,
-      status: 'PENDING',
-      reason: request.reason.trim(),
-      createdAt: _clock().toUtc(),
-    );
-    _changeRequests.insert(0, created);
-    return SevaSuccess<SevaChangeRequest>(created);
+    return SevaSuccess<SevaAssignmentData>(found);
   }
 
   @override
@@ -491,47 +402,506 @@ class MockSevaRepository implements SevaRepository {
     SevaCompletionReportRequestDto request,
   ) async {
     await _delay();
-    final nowUtc = _clock().toUtc();
     final idx = _assignments.indexWhere((a) => a.id == assignmentId);
-    final isLate = idx != -1 &&
-        AppDateTimeUtils.todayIstDate().isAfter(
-          AppDateTimeUtils.weekEndSunday(_assignments[idx].assignmentDate),
-        );
-
-    final completion = SevaCompletion(
-      id: 'cmp-${_seq++}',
-      assignmentId: assignmentId,
-      completed: request.completed,
-      reportedAt: nowUtc,
-      verificationStatus: isLate
-          ? SevaVerificationStatus.lateAwaitingVerification
-          : SevaVerificationStatus.awaitingVerification,
-      remarks: request.remarks,
-    );
-    _completions.insert(0, completion);
-
-    if (idx != -1) {
-      final old = _assignments[idx];
-      _assignments[idx] = SevaAssignment(
-        id: old.id,
-        devoteeId: old.devoteeId,
-        devoteeName: old.devoteeName,
-        sevaId: old.sevaId,
-        sevaName: old.sevaName,
-        assignmentDate: old.assignmentDate,
-        slot: old.slot,
-        status: SevaAssignmentStatus.completedReported,
+    if (idx == -1) {
+      return SevaError<SevaCompletion>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Not Found',
+            status: 404,
+            detail: 'Seva assignment not found.',
+            code: 'NOT_FOUND',
+          ),
+        ),
       );
     }
 
+    final existing = _assignments[idx];
+    if (!existing.status.canReportCompletion) {
+      return SevaError<SevaCompletion>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Conflict',
+            status: 409,
+            detail: 'Completion cannot be reported for this Seva status.',
+            code: 'INVALID_STATUS',
+          ),
+        ),
+      );
+    }
+
+    final nowUtc = _clock().toUtc();
+    final assignmentWeekStart =
+        AppDateTimeUtils.weekStartMonday(existing.assignmentDate);
+    final isLate = _computeWeekStatus(assignmentWeekStart) ==
+        SevaWeekStatus.locked;
+    final nextVerification = isLate
+        ? SevaVerificationStatus.lateAwaitingVerification
+        : SevaVerificationStatus.awaitingVerification;
+    final nextAssignmentStatus = isLate
+        ? SevaAssignmentDataStatus.lateAwaitingVerification
+        : SevaAssignmentDataStatus.awaitingVerification;
+
+    final completion = SevaCompletion(
+      id: 'cmp-${_nextId++}',
+      assignmentId: assignmentId,
+      completed: request.completed,
+      reportedAt: nowUtc,
+      verificationStatus: nextVerification,
+      remarks: request.remarks,
+    );
+    _completions.insert(0, completion);
+    _assignments[idx] = SevaAssignmentData(
+      id: existing.id,
+      devoteeId: existing.devoteeId,
+      devoteeName: existing.devoteeName,
+      sevaId: existing.sevaId,
+      sevaName: existing.sevaName,
+      assignmentDate: existing.assignmentDate,
+      status: nextAssignmentStatus,
+    );
     return SevaSuccess<SevaCompletion>(completion);
   }
 
   @override
-  Future<SevaResult<List<SevaCompletion>>> fetchMyCompletions() async {
+  Future<SevaResult<List<SevaCompletion>>> fetchMyCompletions({
+    int page = 0,
+    int size = 50,
+  }) async {
     await _delay();
     return SevaSuccess<List<SevaCompletion>>(
       List<SevaCompletion>.unmodifiable(_completions),
     );
+  }
+
+  @override
+  Future<SevaResult<SevaWeekStatusData?>> fetchWeekStatus(
+    DateTime weekStartDate,
+  ) async {
+    if (!FeatureFlags.sevaWeekStatus) {
+      return const SevaSuccess<SevaWeekStatusData?>(null);
+    }
+    await _delay();
+    final monday = AppDateTimeUtils.weekStartMonday(weekStartDate);
+    return SevaSuccess<SevaWeekStatusData?>(
+      SevaWeekStatusData(
+        weekStartDate: monday,
+        weekEndDate: monday.add(const Duration(days: 6)),
+        status: _computeWeekStatus(monday),
+        opensAtUtc: _weekOpensUtc(monday),
+        locksAtUtc: _weekLocksUtc(monday),
+      ),
+    );
+  }
+
+  @override
+  Future<SevaResult<List<SevaAvailabilityItem>>> fetchAvailability(
+    DateTime date,
+  ) async {
+    if (!FeatureFlags.sevaAvailability) {
+      return const SevaSuccess<List<SevaAvailabilityItem>>(
+        <SevaAvailabilityItem>[],
+      );
+    }
+    await _delay();
+    final normalized = DateTime(date.year, date.month, date.day);
+    final weekStart = AppDateTimeUtils.weekStartMonday(normalized);
+    final weekStatus = _computeWeekStatus(weekStart);
+    final today = _todayIst();
+    final items = <SevaAvailabilityItem>[];
+
+    for (final cat in catalogueSeed) {
+      final activeAssignments = _assignments
+          .where(
+            (a) =>
+                a.sevaId == cat.id &&
+                _sameDay(a.assignmentDate, normalized) &&
+                a.status != SevaAssignmentDataStatus.released,
+          )
+          .toList(growable: false);
+      final vacant = (cat.capacityPerDay - activeAssignments.length)
+          .clamp(0, cat.capacityPerDay);
+      final heldByMe =
+          activeAssignments.any((a) => a.devoteeId == mockUserId);
+
+      SevaNotBookableReason? reason;
+      if (heldByMe) {
+        reason = SevaNotBookableReason.alreadyBookedByYou;
+      } else if (normalized.isBefore(today)) {
+        reason = SevaNotBookableReason.datePassed;
+      } else if (weekStatus == SevaWeekStatus.upcoming ||
+          weekStatus == SevaWeekStatus.locked) {
+        reason = SevaNotBookableReason.weekNotOpen;
+      } else if (vacant == 0) {
+        reason = SevaNotBookableReason.full;
+      }
+
+      items.add(
+        SevaAvailabilityItem(
+          sevaId: cat.id,
+          sevaName: cat.name,
+          date: normalized,
+          capacity: cat.capacityPerDay,
+          assignedDevoteeNames:
+              activeAssignments.map((a) => a.devoteeName).toList(growable: false),
+          vacantCount: vacant,
+          heldByMe: heldByMe,
+          bookable: reason == null,
+          notBookableReasonCode: reason,
+        ),
+      );
+    }
+
+    return SevaSuccess<List<SevaAvailabilityItem>>(items);
+  }
+
+  @override
+  Future<SevaResult<SevaAssignmentData>> bookSeva(
+    SevaBookingCreateRequestDto request,
+  ) async {
+    if (!FeatureFlags.sevaDirectBooking) {
+      return _featureDisabled<SevaAssignmentData>('Direct Seva booking');
+    }
+    await _delay();
+    final cat = catalogueSeed.where((c) => c.id == request.sevaId).firstOrNull;
+    if (cat == null) {
+      return SevaError<SevaAssignmentData>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Not Found',
+            status: 404,
+            detail: 'Seva not found.',
+            code: 'NOT_FOUND',
+          ),
+        ),
+      );
+    }
+
+    final normalized =
+        DateTime(request.date.year, request.date.month, request.date.day);
+    final weekStart = AppDateTimeUtils.weekStartMonday(normalized);
+    final status = _computeWeekStatus(weekStart);
+    if (status == SevaWeekStatus.upcoming || status == SevaWeekStatus.locked) {
+      return SevaError<SevaAssignmentData>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Conflict',
+            status: 409,
+            detail: 'This Seva week is not open for booking.',
+            code: 'DATE_NOT_BOOKABLE',
+          ),
+        ),
+      );
+    }
+
+    final activeForDay = _assignments
+        .where(
+          (a) =>
+              a.sevaId == cat.id &&
+              _sameDay(a.assignmentDate, normalized) &&
+              a.status != SevaAssignmentDataStatus.released,
+        )
+        .toList(growable: false);
+    if (activeForDay.any((a) => a.devoteeId == mockUserId)) {
+      return SevaError<SevaAssignmentData>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Conflict',
+            status: 409,
+            detail: 'You already hold this Seva on the selected date.',
+            code: 'ALREADY_BOOKED',
+          ),
+        ),
+      );
+    }
+    if (activeForDay.length >= cat.capacityPerDay) {
+      return SevaError<SevaAssignmentData>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Conflict',
+            status: 409,
+            detail: 'This Seva is already full for the selected date.',
+            code: 'SEVA_FULL',
+          ),
+        ),
+      );
+    }
+
+    final created = SevaAssignmentData(
+      id: 'asg-${_nextId++}',
+      devoteeId: mockUserId,
+      devoteeName: mockUserName,
+      sevaId: cat.id,
+      sevaName: cat.name,
+      assignmentDate: normalized,
+      status: SevaAssignmentDataStatus.assigned,
+    );
+    _assignments.add(created);
+    return SevaSuccess<SevaAssignmentData>(created);
+  }
+
+  /// Late reports awaiting verification count as done toward weekly minimum;
+  /// `REJECTED` / `LATE_REJECTED` (including post-week-end rejections) are
+  /// excluded so the weekly count recalculates automatically.
+  @override
+  Future<SevaResult<SevaWeeklyProgressData?>> fetchWeeklyProgress(
+    DateTime weekStartDate,
+  ) async {
+    if (!FeatureFlags.sevaWeeklyProgress) {
+      return const SevaSuccess<SevaWeeklyProgressData?>(null);
+    }
+    await _delay();
+    final monday = AppDateTimeUtils.weekStartMonday(weekStartDate);
+    final sunday = monday.add(const Duration(days: 6));
+    final weekMine = _assignments.where(
+      (a) =>
+          a.devoteeId == mockUserId &&
+          !a.assignmentDate.isBefore(monday) &&
+          !a.assignmentDate.isAfter(sunday) &&
+          a.status != SevaAssignmentDataStatus.released &&
+          !a.status.isRejected,
+    );
+    final booked = weekMine.length;
+    final awaiting = weekMine
+        .where(
+          (a) =>
+              a.status == SevaAssignmentDataStatus.awaitingVerification ||
+              a.status == SevaAssignmentDataStatus.lateAwaitingVerification,
+        )
+        .length;
+    final verified = weekMine.where((a) => a.status.isVerified).length;
+    const required = 4;
+
+    return SevaSuccess<SevaWeeklyProgressData?>(
+      SevaWeeklyProgressData(
+        weekStartDate: monday,
+        requiredCount: required,
+        bookedCount: booked,
+        awaitingVerificationCount: awaiting,
+        verifiedCount: verified,
+        remainingCount: (required - booked).clamp(0, required),
+        minimumPaused: false,
+      ),
+    );
+  }
+
+  @override
+  Future<SevaResult<List<SevaReplacementCandidate>>> fetchReplacementCandidates(
+    String assignmentId,
+  ) async {
+    if (!FeatureFlags.sevaPeerReplacement) {
+      return const SevaSuccess<List<SevaReplacementCandidate>>(
+        <SevaReplacementCandidate>[],
+      );
+    }
+    await _delay();
+    return const SevaSuccess<List<SevaReplacementCandidate>>(
+      <SevaReplacementCandidate>[
+        SevaReplacementCandidate(
+          id: 'u-dhruv',
+          uniqueId: 'GGD-00018',
+          fullName: 'Dhruv Pr',
+          groupName: 'Arjuna',
+        ),
+        SevaReplacementCandidate(
+          id: 'u-ravi',
+          uniqueId: 'GGD-00002',
+          fullName: 'Ravi Pr',
+          groupName: 'Yudhishtir',
+        ),
+      ],
+    );
+  }
+
+  @override
+  Future<SevaResult<List<SevaReplacementRequestData>>> sendReplacementRequests(
+    String assignmentId,
+    SevaReplacementRequestCreateDto request,
+  ) async {
+    if (!FeatureFlags.sevaPeerReplacement) {
+      return _featureDisabled<List<SevaReplacementRequestData>>(
+        'Peer replacement requests',
+      );
+    }
+    await _delay();
+    final assignment =
+        _assignments.where((a) => a.id == assignmentId).firstOrNull;
+    if (assignment == null) {
+      return SevaError<List<SevaReplacementRequestData>>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Not Found',
+            status: 404,
+            detail: 'Seva assignment not found.',
+            code: 'NOT_FOUND',
+          ),
+        ),
+      );
+    }
+    final created = request.recipientIds
+        .map(
+          (recipientId) => SevaReplacementRequestData(
+            id: 'rep-${_nextId++}',
+            assignmentId: assignmentId,
+            sevaName: assignment.sevaName,
+            assignmentDate: assignment.assignmentDate,
+            senderId: mockUserId,
+            senderName: mockUserName,
+            recipientId: recipientId,
+            recipientName: recipientId == 'u-dhruv' ? 'Dhruv Pr' : 'Ravi Pr',
+            status: SevaReplacementStatus.pending,
+            createdAt: _clock().toUtc(),
+          ),
+        )
+        .toList(growable: false);
+    _replacements.insertAll(0, created);
+    return SevaSuccess<List<SevaReplacementRequestData>>(created);
+  }
+
+  @override
+  Future<SevaResult<List<SevaReplacementRequestData>>>
+      fetchIncomingReplacements({
+    int page = 0,
+    int size = 50,
+  }) async {
+    if (!FeatureFlags.sevaPeerReplacement) {
+      return const SevaSuccess<List<SevaReplacementRequestData>>(
+        <SevaReplacementRequestData>[],
+      );
+    }
+    await _delay();
+    return SevaSuccess<List<SevaReplacementRequestData>>(
+      _replacements
+          .where((r) => r.recipientId == mockUserId)
+          .toList(growable: false),
+    );
+  }
+
+  @override
+  Future<SevaResult<List<SevaReplacementRequestData>>>
+      fetchOutgoingReplacements({
+    int page = 0,
+    int size = 50,
+  }) async {
+    if (!FeatureFlags.sevaPeerReplacement) {
+      return const SevaSuccess<List<SevaReplacementRequestData>>(
+        <SevaReplacementRequestData>[],
+      );
+    }
+    await _delay();
+    return SevaSuccess<List<SevaReplacementRequestData>>(
+      _replacements
+          .where((r) => r.senderId == mockUserId)
+          .toList(growable: false),
+    );
+  }
+
+  @override
+  Future<SevaResult<SevaReplacementRequestData>> decideReplacement(
+    String requestId,
+    DecisionRequestDto decision,
+  ) async {
+    if (!FeatureFlags.sevaPeerReplacement) {
+      return _featureDisabled<SevaReplacementRequestData>(
+        'Peer replacement decision',
+      );
+    }
+    await _delay();
+    final idx = _replacements.indexWhere((r) => r.id == requestId);
+    if (idx == -1) {
+      return SevaError<SevaReplacementRequestData>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Not Found',
+            status: 404,
+            detail: 'Replacement request not found.',
+            code: 'NOT_FOUND',
+          ),
+        ),
+      );
+    }
+    final existing = _replacements[idx];
+    final updated = SevaReplacementRequestData(
+      id: existing.id,
+      assignmentId: existing.assignmentId,
+      sevaName: existing.sevaName,
+      assignmentDate: existing.assignmentDate,
+      senderId: existing.senderId,
+      senderName: existing.senderName,
+      recipientId: existing.recipientId,
+      recipientName: existing.recipientName,
+      status: decision.decision == DecisionAction.approve
+          ? SevaReplacementStatus.accepted
+          : SevaReplacementStatus.rejected,
+      createdAt: existing.createdAt,
+    );
+    _replacements[idx] = updated;
+    return SevaSuccess<SevaReplacementRequestData>(updated);
+  }
+
+  @override
+  Future<SevaResult<SevaReplacementRequestData>> cancelReplacement(
+    String requestId,
+  ) async {
+    if (!FeatureFlags.sevaPeerReplacement) {
+      return _featureDisabled<SevaReplacementRequestData>(
+        'Peer replacement cancellation',
+      );
+    }
+    await _delay();
+    final idx = _replacements.indexWhere((r) => r.id == requestId);
+    if (idx == -1) {
+      return SevaError<SevaReplacementRequestData>(
+        AppFailure.fromProblemDetail(
+          const ProblemDetail(
+            type: 'about:blank',
+            title: 'Not Found',
+            status: 404,
+            detail: 'Replacement request not found.',
+            code: 'NOT_FOUND',
+          ),
+        ),
+      );
+    }
+    final existing = _replacements[idx];
+    final updated = SevaReplacementRequestData(
+      id: existing.id,
+      assignmentId: existing.assignmentId,
+      sevaName: existing.sevaName,
+      assignmentDate: existing.assignmentDate,
+      senderId: existing.senderId,
+      senderName: existing.senderName,
+      recipientId: existing.recipientId,
+      recipientName: existing.recipientName,
+      status: SevaReplacementStatus.cancelled,
+      createdAt: existing.createdAt,
+    );
+    _replacements[idx] = updated;
+    return SevaSuccess<SevaReplacementRequestData>(updated);
+  }
+
+  @override
+  Future<SevaResult<List<AuditHistoryItem>>> fetchAssignmentHistory(
+    String assignmentId,
+  ) async {
+    await _delay();
+    return SevaSuccess<List<AuditHistoryItem>>(<AuditHistoryItem>[
+      AuditHistoryItem(
+        id: 'sa-hist-1',
+        action: 'ASSIGNED',
+        actorId: 'system',
+        actorName: 'Seva Roster',
+        newValue: 'ASSIGNED',
+        timestamp: _clock().toUtc().subtract(const Duration(days: 1)),
+      ),
+    ]);
   }
 }

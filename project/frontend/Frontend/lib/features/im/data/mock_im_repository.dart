@@ -1,128 +1,81 @@
+import '../../../core/config/feature_flags.dart';
 import '../../../core/network/app_failure.dart';
 import '../../../core/network/problem_detail.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../../shared/models/decision_request.dart';
+import '../../seva/data/mock_seva_repository.dart';
 import '../../seva/domain/seva_models.dart';
 import '../domain/im_models.dart';
 import 'im_dtos.dart';
 import 'im_repository.dart';
 
-/// Deterministic mock for IM Seva Management strictly matching `openapi.yaml` (v0.2.0).
+/// Deterministic mock implementing IM v0.4.0 business rules:
+/// - IM is a devotee account (`DEVOTEE` + `isIm=true`), never a preacher, exempt from Seva.
+/// - `PATCH /im/seva/catalogue/{id}` rejects capacity < max already assigned on future dates.
+/// - `overrideFrequencyLimit=true` requires a non-empty `overrideReason`.
+/// - Completion rejection requires a non-empty reason; only `VERIFIED` / `LATE_VERIFIED` count.
+/// - `POST /im/appointments/resign` ends the active appointment immediately.
+/// - All `x-proposed` endpoints are strictly gated behind [FeatureFlags].
 class MockImRepository implements ImRepository {
   MockImRepository({
-    this.simulatedDelay = const Duration(milliseconds: 300),
+    this.simulatedDelay = const Duration(milliseconds: 250),
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now {
+  }) : _clock = clock ?? _defaultClock {
     _seed();
   }
+
+  static DateTime _defaultClock() => DateTime.now().toUtc();
 
   final Duration simulatedDelay;
   final DateTime Function() _clock;
 
-  static const String _centreId = 'centre-ggd';
+  static const String mockCentreId = 'c-ggd';
   static const String mockImUserId = '00000000-0000-4000-8000-000000000003';
+  static const String mockPreacherUserId = '00000000-0000-4000-8000-000000000002';
 
-  static const List<SevaCatalogueItem> catalogue = <SevaCatalogueItem>[
-    SevaCatalogueItem(
-      id: 'seva-morning-offering',
-      name: 'Morning Offering',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-noon-offering',
-      name: 'Noon Offering',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-evening-offering',
-      name: 'Evening Offering',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-temple-hall',
-      name: 'Temple Hall Morning',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-prasadam-area',
-      name: 'Prasadam Area Cleaning',
-      active: true,
-    ),
-    SevaCatalogueItem(
-      id: 'seva-outside',
-      name: 'Outside Area Cleaning',
-      active: true,
-    ),
-  ];
-
-  final List<SevaSlot> _slots = <SevaSlot>[];
-  final List<SevaRequest> _requests = <SevaRequest>[];
-  final List<SevaAssignment> _assignments = <SevaAssignment>[];
+  final List<SevaCatalogueItem> _catalogue = <SevaCatalogueItem>[];
+  final List<SevaAssignmentData> _assignments = <SevaAssignmentData>[];
   final List<SevaCompletion> _completions = <SevaCompletion>[];
-  final List<SevaChangeRequest> _changeRequests = <SevaChangeRequest>[];
-  late ImAppointmentData _currentAppointment;
-  final List<ImAppointmentData> _appointmentHistory = <ImAppointmentData>[];
-  int _seq = 100;
+  final List<ImDevoteeLookupItem> _devotees = <ImDevoteeLookupItem>[];
+  final List<ImAppointmentData> _appointments = <ImAppointmentData>[];
+  int _nextId = 200;
+
+  DateTime _todayIst() {
+    final ist = AppDateTimeUtils.toIstWallClock(_clock());
+    return DateTime(ist.year, ist.month, ist.day);
+  }
 
   void _seed() {
-    final now = _clock().toUtc();
-    final today = AppDateTimeUtils.todayIstDate();
+    final today = _todayIst();
+    _catalogue.addAll(MockSevaRepository.catalogueSeed);
 
-    _slots.addAll(const <SevaSlot>[
-      SevaSlot(
-        id: 'slot-morning',
-        name: 'Morning',
-        startTime: '05:00',
-        endTime: '10:00',
-        capacity: 2,
-        assignedCount: 1,
-        active: true,
-      ),
-      SevaSlot(
-        id: 'slot-noon',
-        name: 'Noon',
-        startTime: '11:00',
-        endTime: '15:00',
-        capacity: 2,
-        assignedCount: 2,
-        active: true,
-      ),
-      SevaSlot(
-        id: 'slot-evening',
-        name: 'Evening',
-        startTime: '17:00',
-        endTime: '21:00',
-        capacity: 2,
-        assignedCount: 0,
-        active: true,
-      ),
-    ]);
-
-    _requests.addAll(<SevaRequest>[
-      SevaRequest(
-        id: 'ireq-1',
+    _assignments.addAll(<SevaAssignmentData>[
+      SevaAssignmentData(
+        id: 'iasg-1',
         devoteeId: 'u-dev-1',
-        devoteeName: 'Arjuna Das',
-        sevaId: 'seva-morning-offering',
-        sevaName: 'Morning Offering',
-        slotId: 'slot-morning',
-        slotName: 'Morning',
-        requestedDate: today.add(const Duration(days: 1)),
-        status: SevaRequestStatus.pending,
-        remarks: 'Available after Mangala Arati',
-        createdAt: now.subtract(const Duration(hours: 5)),
-      ),
-      SevaRequest(
-        id: 'ireq-2',
-        devoteeId: 'u-dev-2',
         devoteeName: 'Dhruv Pr',
-        sevaId: 'seva-temple-hall',
-        sevaName: 'Temple Hall Morning',
-        slotId: 'slot-evening',
-        slotName: 'Evening',
-        requestedDate: today.add(const Duration(days: 2)),
-        status: SevaRequestStatus.pending,
-        createdAt: now.subtract(const Duration(hours: 8)),
+        sevaId: 'seva-prasadam-area',
+        sevaName: 'Prasadam Hall Area',
+        assignmentDate: today.add(const Duration(days: 1)),
+        status: SevaAssignmentDataStatus.assigned,
+      ),
+      SevaAssignmentData(
+        id: 'iasg-2',
+        devoteeId: 'u-dev-2',
+        devoteeName: 'Ravi Pr',
+        sevaId: 'seva-prasadam-area',
+        sevaName: 'Prasadam Hall Area',
+        assignmentDate: today.add(const Duration(days: 1)),
+        status: SevaAssignmentDataStatus.assigned,
+      ),
+      SevaAssignmentData(
+        id: 'iasg-3',
+        devoteeId: 'u-dev-1',
+        devoteeName: 'Dhruv Pr',
+        sevaId: 'seva-corridor-area',
+        sevaName: 'Corridor Area',
+        assignmentDate: today.add(const Duration(days: 2)),
+        status: SevaAssignmentDataStatus.released,
       ),
     ]);
 
@@ -131,52 +84,60 @@ class MockImRepository implements ImRepository {
         id: 'icmp-1',
         assignmentId: 'iasg-1',
         completed: true,
-        reportedAt: now.subtract(const Duration(hours: 3)),
+        reportedAt: _clock().subtract(const Duration(hours: 2)),
         verificationStatus: SevaVerificationStatus.awaitingVerification,
-        remarks: 'Completed morning offering cleanly',
+        remarks: 'Completed morning preparation on time.',
       ),
       SevaCompletion(
         id: 'icmp-2',
         assignmentId: 'iasg-2',
         completed: true,
-        reportedAt: now.subtract(const Duration(hours: 12)),
+        reportedAt: _clock().subtract(const Duration(days: 1)),
         verificationStatus: SevaVerificationStatus.lateAwaitingVerification,
-        remarks: 'Reported next morning after travel',
+        remarks: 'Reported late after evening class.',
       ),
     ]);
 
-    _changeRequests.add(
-      SevaChangeRequest(
-        id: 'ichg-1',
-        assignmentId: 'iasg-3',
-        devoteeId: 'u-dev-3',
-        requestedSlotId: 'slot-evening',
-        requestedDate: today.add(const Duration(days: 3)),
-        status: 'PENDING',
-        reason: 'University exam during morning slot',
-        createdAt: now.subtract(const Duration(hours: 9)),
+    _devotees.addAll(const <ImDevoteeLookupItem>[
+      ImDevoteeLookupItem(
+        id: 'u-dev-1',
+        uniqueId: 'GGD-00018',
+        fullName: 'Dhruv Pr',
+        groupName: 'Arjuna',
+        onBreak: false,
+        weeklyRequired: 4,
+        weeklyBooked: 2,
+        weeklyVerified: 1,
       ),
-    );
+      ImDevoteeLookupItem(
+        id: 'u-dev-2',
+        uniqueId: 'GGD-00002',
+        fullName: 'Ravi Pr',
+        groupName: 'Yudhishtir',
+        onBreak: true,
+        weeklyRequired: 4,
+        weeklyBooked: 1,
+        weeklyVerified: 0,
+      ),
+    ]);
 
-    _currentAppointment = ImAppointmentData(
-      id: 'appt-current',
-      centreId: _centreId,
-      devoteeId: mockImUserId,
-      devoteeName: 'Mock IM',
-      status: ImAppointmentStatus.active,
-      startedAt: now.subtract(const Duration(days: 60)),
-    );
-
-    _appointmentHistory.addAll(<ImAppointmentData>[
-      _currentAppointment,
+    _appointments.addAll(<ImAppointmentData>[
       ImAppointmentData(
-        id: 'appt-prev',
-        centreId: _centreId,
-        devoteeId: 'u-old-im',
-        devoteeName: 'HG Sankarsana Pr',
+        id: 'appt-active',
+        centreId: mockCentreId,
+        devoteeId: mockImUserId,
+        devoteeName: 'Mock IM',
+        status: ImAppointmentStatus.active,
+        startedAt: DateTime.utc(2026, 10, 1, 6, 0),
+      ),
+      ImAppointmentData(
+        id: 'appt-old',
+        centreId: mockCentreId,
+        devoteeId: 'u-prev-im',
+        devoteeName: 'Former IM Pr',
         status: ImAppointmentStatus.ended,
-        startedAt: now.subtract(const Duration(days: 240)),
-        endedAt: now.subtract(const Duration(days: 61)),
+        startedAt: DateTime.utc(2026, 4, 1, 6, 0),
+        endedAt: DateTime.utc(2026, 9, 30, 18, 0),
       ),
     ]);
   }
@@ -187,250 +148,209 @@ class MockImRepository implements ImRepository {
     }
   }
 
-  ImError<T>? _validateDecision<T>(DecisionRequestDto decision) {
-    if (decision.decision == DecisionAction.reject &&
-        (decision.reason?.trim().length ?? 0) < 3) {
-      return ImError<T>(
+  ImError<T> _error<T>(int status, String code, String detail, {String title = 'Error'}) =>
+      ImError<T>(
         AppFailure.fromProblemDetail(
-          const ProblemDetail(
+          ProblemDetail(
             type: 'about:blank',
-            title: 'Validation Failed',
-            status: 400,
-            detail: 'A rejection reason (minimum 3 characters) is required.',
-            errors: <FieldError>[
-              FieldError(
-                field: 'reason',
-                message: 'Reason must be at least 3 characters.',
-              ),
-            ],
+            title: title,
+            status: status,
+            detail: detail,
+            code: code,
           ),
         ),
       );
-    }
-    return null;
-  }
 
-  List<SevaShortageItem> _computeShortages() {
-    final today = AppDateTimeUtils.todayIstDate();
-    final items = <SevaShortageItem>[];
-    for (final slot in _slots) {
-      if (!slot.active || slot.capacity == null) continue;
-      final assigned = slot.assignedCount ?? 0;
-      final shortage = slot.capacity! - assigned;
-      if (shortage > 0) {
-        items.add(
-          SevaShortageItem(
-            sevaId: 'seva-${slot.id}',
-            sevaName: '${slot.name} Roster Slot',
-            slot: slot,
-            date: today,
-            requiredCount: slot.capacity!,
-            assignedCount: assigned,
-            shortageCount: shortage,
-          ),
-        );
-      }
-    }
-    return items;
-  }
+  ImError<T> _featureDisabled<T>(String feature) =>
+      _error<T>(501, 'FEATURE_DISABLED', '$feature is pending contract approval.', title: 'Feature Disabled');
+
+  bool _sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  int _assignedCountOn(String sevaId, DateTime date) => _assignments
+      .where(
+        (a) =>
+            a.sevaId == sevaId &&
+            _sameDay(a.assignmentDate, date) &&
+            a.status != SevaAssignmentDataStatus.released,
+      )
+      .length;
 
   @override
   Future<ImResult<ImDashboardData>> fetchDashboard() async {
     await _delay();
+    final activeBookings = _assignments
+        .where((a) => a.status != SevaAssignmentDataStatus.released)
+        .length;
+    final pendingCompletions = _completions
+        .where(
+          (c) =>
+              c.verificationStatus ==
+                  SevaVerificationStatus.awaitingVerification ||
+              c.verificationStatus ==
+                  SevaVerificationStatus.lateAwaitingVerification,
+        )
+        .length;
+    final shortagesRes = await fetchShortages();
+    final shortageCount = shortagesRes is ImSuccess<List<SevaShortageItem>>
+        ? shortagesRes.value.length
+        : 0;
     return ImSuccess<ImDashboardData>(
       ImDashboardData(
-        centreId: _centreId,
-        pendingRequestsCount: _requests
-            .where((r) => r.status == SevaRequestStatus.pending)
-            .length,
-        pendingCompletionsCount: _completions.length,
-        pendingChangeRequestsCount:
-            _changeRequests.where((c) => c.status == 'PENDING').length,
-        activeShortagesCount: _computeShortages().length,
+        centreId: mockCentreId,
+        totalBookingsCount: activeBookings,
+        pendingReplacementsCount: 1,
+        pendingCompletionsCount: pendingCompletions,
+        activeShortagesCount: shortageCount,
       ),
     );
   }
 
   @override
-  Future<ImResult<List<SevaRequest>>> fetchRequests({String? status}) async {
+  Future<ImResult<List<SevaCatalogueItem>>> fetchCatalogue() async {
     await _delay();
-    final list = status == null
-        ? _requests
-        : _requests.where((r) => r.status.apiValue == status).toList();
-    return ImSuccess<List<SevaRequest>>(List<SevaRequest>.unmodifiable(list));
+    return ImSuccess<List<SevaCatalogueItem>>(
+      List<SevaCatalogueItem>.unmodifiable(_catalogue),
+    );
   }
 
   @override
-  Future<ImResult<SevaAssignment>> createAssignment(
+  Future<ImResult<SevaCatalogueItem>> updateSevaCapacity(
+    String sevaId,
+    ImSevaCapacityUpdateRequestDto request,
+  ) async {
+    await _delay();
+    if (request.capacityPerDay < 1) {
+      return _error<SevaCatalogueItem>(
+        400,
+        'VALIDATION_ERROR',
+        'Daily capacity must be at least 1.',
+        title: 'Validation Failed',
+      );
+    }
+    final idx = _catalogue.indexWhere((c) => c.id == sevaId);
+    if (idx == -1) {
+      return _error<SevaCatalogueItem>(404, 'NOT_FOUND', 'Seva not found.');
+    }
+
+    final today = _todayIst();
+    var maxAssignedFuture = 0;
+    for (var day = 0; day < 14; day++) {
+      final targetDate = today.add(Duration(days: day));
+      final count = _assignedCountOn(sevaId, targetDate);
+      if (count > maxAssignedFuture) maxAssignedFuture = count;
+    }
+
+    if (request.capacityPerDay < maxAssignedFuture) {
+      return _error<SevaCatalogueItem>(
+        409,
+        'CAPACITY_BELOW_ASSIGNED',
+        'New capacity (${request.capacityPerDay}) cannot be lower than already assigned ($maxAssignedFuture) on a future date.',
+        title: 'Conflict',
+      );
+    }
+
+    final existing = _catalogue[idx];
+    final updated = SevaCatalogueItem(
+      id: existing.id,
+      name: existing.name,
+      description: existing.description,
+      capacityPerDay: request.capacityPerDay,
+      frequencyLimit: existing.frequencyLimit,
+      offeringWindow: existing.offeringWindow,
+      groupEligibility: existing.groupEligibility,
+      isCustom: existing.isCustom,
+      activeDates: existing.activeDates,
+      active: existing.active,
+    );
+    _catalogue[idx] = updated;
+    return ImSuccess<SevaCatalogueItem>(updated);
+  }
+
+  @override
+  Future<ImResult<SevaAssignmentData>> createAssignment(
     SevaAssignmentCreateRequestDto request,
   ) async {
     await _delay();
     if (request.devoteeId == mockImUserId) {
-      return ImError<SevaAssignment>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Conflict',
-            status: 409,
-            detail: 'Active IM accounts are exempt and cannot be assigned Seva.',
-          ),
-        ),
+      return _error<SevaAssignmentData>(
+        409,
+        'IM_EXEMPT',
+        'Active IM accounts are exempt from Seva and cannot be assigned.',
+        title: 'Conflict',
+      );
+    }
+    if (request.overrideFrequencyLimit &&
+        (request.overrideReason == null ||
+            request.overrideReason!.trim().isEmpty)) {
+      return _error<SevaAssignmentData>(
+        400,
+        'VALIDATION_ERROR',
+        'A non-empty override reason is required when overriding the frequency limit.',
+        title: 'Validation Failed',
       );
     }
 
-    final slotIdx = _slots.indexWhere((s) => s.id == request.slotId);
-    final slot = slotIdx != -1 ? _slots[slotIdx] : _slots.first;
-    final seva = catalogue.where((c) => c.id == request.sevaId).firstOrNull;
-    var devoteeName = 'Assigned Devotee';
-
-    if (request.requestId != null) {
-      final reqIdx = _requests.indexWhere((r) => r.id == request.requestId);
-      if (reqIdx != -1) {
-        final req = _requests[reqIdx];
-        devoteeName = req.devoteeName;
-        final isAlternative =
-            req.sevaId != request.sevaId || req.slotId != request.slotId;
-        _requests[reqIdx] = SevaRequest(
-          id: req.id,
-          devoteeId: req.devoteeId,
-          devoteeName: req.devoteeName,
-          sevaId: req.sevaId,
-          sevaName: req.sevaName,
-          slotId: req.slotId,
-          slotName: req.slotName,
-          requestedDate: req.requestedDate,
-          status: isAlternative
-              ? SevaRequestStatus.alternativeSevaAssigned
-              : SevaRequestStatus.assigned,
-          remarks: req.remarks,
-          createdAt: req.createdAt,
-        );
-      }
+    final cat = _catalogue.where((c) => c.id == request.sevaId).firstOrNull;
+    if (cat == null) {
+      return _error<SevaAssignmentData>(404, 'NOT_FOUND', 'Seva not found.');
     }
 
-    if (slotIdx != -1) {
-      final current = _slots[slotIdx];
-      _slots[slotIdx] = SevaSlot(
-        id: current.id,
-        name: current.name,
-        startTime: current.startTime,
-        endTime: current.endTime,
-        capacity: current.capacity,
-        assignedCount: (current.assignedCount ?? 0) + 1,
-        active: current.active,
-      );
-    }
+    final devoteeName = _devotees
+            .where((d) => d.id == request.devoteeId)
+            .map((d) => d.fullName)
+            .firstOrNull ??
+        request.devoteeId;
 
-    final created = SevaAssignment(
-      id: 'iasg-${_seq++}',
+    final created = SevaAssignmentData(
+      id: 'iasg-${_nextId++}',
       devoteeId: request.devoteeId,
       devoteeName: devoteeName,
-      sevaId: request.sevaId,
-      sevaName: seva?.name ?? 'Seva',
+      sevaId: cat.id,
+      sevaName: cat.name,
       assignmentDate: request.assignmentDate,
-      slot: slot,
-      status: SevaAssignmentStatus.assigned,
+      status: SevaAssignmentDataStatus.assigned,
     );
     _assignments.insert(0, created);
-    return ImSuccess<SevaAssignment>(created);
+    return ImSuccess<SevaAssignmentData>(created);
   }
 
   @override
-  Future<ImResult<SevaAssignment>> updateAssignment(
+  Future<ImResult<SevaAssignmentData>> updateAssignment(
     String assignmentId,
     SevaAssignmentUpdateRequestDto request,
   ) async {
     await _delay();
     final idx = _assignments.indexWhere((a) => a.id == assignmentId);
     if (idx == -1) {
-      return ImError<SevaAssignment>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Not Found',
-            status: 404,
-            detail: 'Seva assignment not found.',
-          ),
-        ),
+      return _error<SevaAssignmentData>(
+        404,
+        'NOT_FOUND',
+        'Seva assignment not found.',
       );
     }
-    final old = _assignments[idx];
-    final updated = SevaAssignment(
-      id: old.id,
-      devoteeId: request.devoteeId ?? old.devoteeId,
-      devoteeName: old.devoteeName,
-      sevaId: old.sevaId,
-      sevaName: old.sevaName,
-      assignmentDate: request.assignmentDate ?? old.assignmentDate,
-      slot: old.slot,
-      status: request.status == 'CANCELLED'
-          ? SevaAssignmentStatus.cancelled
-          : old.status,
+    final existing = _assignments[idx];
+    final nextStatus = request.status != null
+        ? SevaAssignmentDataStatus.fromApi(request.status!)
+        : existing.status;
+    final updated = SevaAssignmentData(
+      id: existing.id,
+      devoteeId: request.devoteeId ?? existing.devoteeId,
+      devoteeName: existing.devoteeName,
+      sevaId: existing.sevaId,
+      sevaName: existing.sevaName,
+      assignmentDate: request.assignmentDate ?? existing.assignmentDate,
+      status: nextStatus,
     );
     _assignments[idx] = updated;
-    return ImSuccess<SevaAssignment>(updated);
+    return ImSuccess<SevaAssignmentData>(updated);
   }
 
   @override
-  Future<ImResult<List<SevaSlot>>> fetchSlots() async {
-    await _delay();
-    return ImSuccess<List<SevaSlot>>(List<SevaSlot>.unmodifiable(_slots));
-  }
-
-  @override
-  Future<ImResult<SevaSlot>> updateSlot(
-    String slotId,
-    SevaSlotUpdateRequestDto request,
-  ) async {
-    await _delay();
-    final idx = _slots.indexWhere((s) => s.id == slotId);
-    if (idx == -1) {
-      return ImError<SevaSlot>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Not Found',
-            status: 404,
-            detail: 'Seva slot not found.',
-          ),
-        ),
-      );
-    }
-    if (request.capacity != null && request.capacity! < 0) {
-      return ImError<SevaSlot>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Validation Failed',
-            status: 400,
-            detail: 'Slot capacity cannot be negative.',
-            errors: <FieldError>[
-              FieldError(
-                field: 'capacity',
-                message: 'Capacity must be 0 or greater.',
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    final old = _slots[idx];
-    final updated = SevaSlot(
-      id: old.id,
-      name: old.name,
-      startTime: old.startTime,
-      endTime: old.endTime,
-      capacity: request.capacity ?? old.capacity,
-      assignedCount: old.assignedCount,
-      active: request.active ?? old.active,
-    );
-    _slots[idx] = updated;
-    return ImSuccess<SevaSlot>(updated);
-  }
-
-  @override
-  Future<ImResult<List<SevaCompletion>>> fetchPendingCompletions() async {
+  Future<ImResult<List<SevaCompletion>>> fetchPendingCompletions({
+    int page = 0,
+    int size = 50,
+  }) async {
     await _delay();
     return ImSuccess<List<SevaCompletion>>(
       List<SevaCompletion>.unmodifiable(_completions),
@@ -443,24 +363,25 @@ class MockImRepository implements ImRepository {
     DecisionRequestDto decision,
   ) async {
     await _delay();
-    final validationErr = _validateDecision<SevaCompletion>(decision);
-    if (validationErr != null) return validationErr;
-
-    final idx = _completions.indexWhere((c) => c.id == completionId);
-    if (idx == -1) {
-      return ImError<SevaCompletion>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Conflict',
-            status: 409,
-            detail: 'This completion report has already been reviewed.',
-          ),
-        ),
+    if (decision.decision == DecisionAction.reject &&
+        (decision.reason == null || decision.reason!.trim().length < 3)) {
+      return _error<SevaCompletion>(
+        400,
+        'VALIDATION_ERROR',
+        'A clear rejection reason (at least 3 characters) is mandatory.',
+        title: 'Validation Failed',
       );
     }
-    final removed = _completions.removeAt(idx);
-    final isLate = removed.verificationStatus ==
+    final idx = _completions.indexWhere((c) => c.id == completionId);
+    if (idx == -1) {
+      return _error<SevaCompletion>(
+        404,
+        'NOT_FOUND',
+        'Completion report not found.',
+      );
+    }
+    final existing = _completions[idx];
+    final isLate = existing.verificationStatus ==
         SevaVerificationStatus.lateAwaitingVerification;
     final nextStatus = decision.decision == DecisionAction.approve
         ? (isLate
@@ -470,86 +391,299 @@ class MockImRepository implements ImRepository {
             ? SevaVerificationStatus.lateRejected
             : SevaVerificationStatus.rejected);
 
-    return ImSuccess<SevaCompletion>(
-      SevaCompletion(
-        id: removed.id,
-        assignmentId: removed.assignmentId,
-        completed: removed.completed,
-        reportedAt: removed.reportedAt,
-        verificationStatus: nextStatus,
-        remarks: removed.remarks,
-        rejectionReason: decision.decision == DecisionAction.reject
-            ? decision.reason?.trim()
-            : null,
-      ),
+    final updated = SevaCompletion(
+      id: existing.id,
+      assignmentId: existing.assignmentId,
+      completed: existing.completed,
+      reportedAt: existing.reportedAt,
+      verificationStatus: nextStatus,
+      remarks: existing.remarks,
+      rejectionReason: decision.decision == DecisionAction.reject
+          ? decision.reason?.trim()
+          : null,
     );
+    _completions[idx] = updated;
+    return ImSuccess<SevaCompletion>(updated);
   }
 
   @override
-  Future<ImResult<List<SevaChangeRequest>>> fetchChangeRequests() async {
+  Future<ImResult<List<SevaShortageItem>>> fetchShortages({
+    DateTime? fromDate,
+    DateTime? toDate,
+    int page = 0,
+    int size = 50,
+  }) async {
     await _delay();
-    return ImSuccess<List<SevaChangeRequest>>(
-      List<SevaChangeRequest>.unmodifiable(_changeRequests),
-    );
-  }
-
-  @override
-  Future<ImResult<SevaChangeRequest>> decideChangeRequest(
-    String changeRequestId,
-    DecisionRequestDto decision,
-  ) async {
-    await _delay();
-    final validationErr = _validateDecision<SevaChangeRequest>(decision);
-    if (validationErr != null) return validationErr;
-
-    final idx = _changeRequests.indexWhere((c) => c.id == changeRequestId);
-    if (idx == -1) {
-      return ImError<SevaChangeRequest>(
-        AppFailure.fromProblemDetail(
-          const ProblemDetail(
-            type: 'about:blank',
-            title: 'Conflict',
-            status: 409,
-            detail: 'Change request not found or already resolved.',
+    final targetDate = fromDate ?? _todayIst().add(const Duration(days: 1));
+    final shortages = <SevaShortageItem>[];
+    for (final cat in _catalogue) {
+      final assigned = _assignedCountOn(cat.id, targetDate);
+      if (assigned < cat.capacityPerDay) {
+        shortages.add(
+          SevaShortageItem(
+            sevaId: cat.id,
+            sevaName: cat.name,
+            date: targetDate,
+            requiredCount: cat.capacityPerDay,
+            assignedCount: assigned,
+            shortageCount: cat.capacityPerDay - assigned,
           ),
-        ),
+        );
+      }
+    }
+    return ImSuccess<List<SevaShortageItem>>(shortages);
+  }
+
+  @override
+  Future<ImResult<ImAppointmentData>> resignAppointment() async {
+    await _delay();
+    final idx =
+        _appointments.indexWhere((a) => a.status == ImAppointmentStatus.active);
+    if (idx == -1) {
+      return _error<ImAppointmentData>(
+        404,
+        'NOT_FOUND',
+        'No active IM appointment found.',
       );
     }
-    final old = _changeRequests[idx];
-    final updated = SevaChangeRequest(
-      id: old.id,
-      assignmentId: old.assignmentId,
-      devoteeId: old.devoteeId,
-      requestedSlotId: old.requestedSlotId,
-      requestedDate: old.requestedDate,
-      status: decision.decision == DecisionAction.approve
-          ? 'APPROVED'
-          : 'REJECTED',
-      reason: old.reason,
-      decisionReason: decision.reason?.trim(),
-      createdAt: old.createdAt,
+    final existing = _appointments[idx];
+    final ended = ImAppointmentData(
+      id: existing.id,
+      centreId: existing.centreId,
+      devoteeId: existing.devoteeId,
+      devoteeName: existing.devoteeName,
+      status: ImAppointmentStatus.ended,
+      startedAt: existing.startedAt,
+      endedAt: _clock().toUtc(),
     );
-    _changeRequests[idx] = updated;
-    return ImSuccess<SevaChangeRequest>(updated);
+    _appointments[idx] = ended;
+    return ImSuccess<ImAppointmentData>(ended);
   }
 
+  /// Exposes seeded assignments cleanly for mock UI display (read-only list).
+  List<SevaAssignmentData> get seededAssignments =>
+      List<SevaAssignmentData>.unmodifiable(_assignments);
+
   @override
-  Future<ImResult<List<SevaShortageItem>>> fetchShortages() async {
+  Future<ImResult<List<SevaAvailabilityItem>>> fetchDayTable(
+    DateTime date,
+  ) async {
+    if (!FeatureFlags.imDayTable) {
+      return const ImSuccess<List<SevaAvailabilityItem>>(
+        <SevaAvailabilityItem>[],
+      );
+    }
     await _delay();
-    return ImSuccess<List<SevaShortageItem>>(_computeShortages());
+    final items = _catalogue.map((cat) {
+      final active = _assignments
+          .where(
+            (a) =>
+                a.sevaId == cat.id &&
+                _sameDay(a.assignmentDate, date) &&
+                a.status != SevaAssignmentDataStatus.released,
+          )
+          .toList(growable: false);
+      return SevaAvailabilityItem(
+        sevaId: cat.id,
+        sevaName: cat.name,
+        date: date,
+        capacity: cat.capacityPerDay,
+        assignedDevoteeNames:
+            active.map((a) => a.devoteeName).toList(growable: false),
+        vacantCount:
+            (cat.capacityPerDay - active.length).clamp(0, cat.capacityPerDay),
+        heldByMe: false,
+        bookable: false,
+      );
+    }).toList(growable: false);
+    return ImSuccess<List<SevaAvailabilityItem>>(items);
   }
 
   @override
-  Future<ImResult<ImAppointmentData>> fetchCurrentAppointment() async {
+  Future<ImResult<List<ImDevoteeLookupItem>>> fetchDevotees({
+    DateTime? date,
+    String? sevaId,
+    bool? needsSeva,
+    int page = 0,
+    int size = 50,
+  }) async {
+    if (!FeatureFlags.imDevoteeLookup) {
+      return const ImSuccess<List<ImDevoteeLookupItem>>(
+        <ImDevoteeLookupItem>[],
+      );
+    }
     await _delay();
-    return ImSuccess<ImAppointmentData>(_currentAppointment);
+    final filtered = needsSeva == true
+        ? _devotees
+            .where((d) => !d.onBreak && d.weeklyBooked < d.weeklyRequired)
+            .toList(growable: false)
+        : List<ImDevoteeLookupItem>.unmodifiable(_devotees);
+    return ImSuccess<List<ImDevoteeLookupItem>>(filtered);
   }
 
   @override
-  Future<ImResult<List<ImAppointmentData>>> fetchAppointmentHistory() async {
+  Future<ImResult<void>> endDevoteeBreak(String devoteeId) async {
+    if (!FeatureFlags.imDevoteeLookup) {
+      return _featureDisabled<void>('Ending devotee break');
+    }
+    await _delay();
+    final idx = _devotees.indexWhere((d) => d.id == devoteeId);
+    if (idx == -1) return _error<void>(404, 'NOT_FOUND', 'Devotee not found.');
+    final d = _devotees[idx];
+    _devotees[idx] = ImDevoteeLookupItem(
+      id: d.id,
+      uniqueId: d.uniqueId,
+      fullName: d.fullName,
+      groupName: d.groupName,
+      onBreak: false,
+      weeklyRequired: d.weeklyRequired,
+      weeklyBooked: d.weeklyBooked,
+      weeklyVerified: d.weeklyVerified,
+    );
+    return const ImSuccess<void>(null);
+  }
+
+  @override
+  Future<ImResult<SevaCatalogueItem>> createCustomSeva(
+    CustomSevaCreateRequestDto request,
+  ) async {
+    if (!FeatureFlags.imCustomSeva) {
+      return _featureDisabled<SevaCatalogueItem>('Custom Seva creation');
+    }
+    await _delay();
+    final item = SevaCatalogueItem(
+      id: 'custom-${_nextId++}',
+      name: request.name.trim(),
+      capacityPerDay: request.capacity,
+      isCustom: true,
+      activeDates: request.dates,
+      active: true,
+    );
+    _catalogue.add(item);
+    return ImSuccess<SevaCatalogueItem>(item);
+  }
+
+  @override
+  Future<ImResult<SevaCatalogueItem>> updateCustomSeva(
+    String sevaId,
+    CustomSevaUpdateRequestDto request,
+  ) async {
+    if (!FeatureFlags.imCustomSeva) {
+      return _featureDisabled<SevaCatalogueItem>('Custom Seva update');
+    }
+    await _delay();
+    final idx = _catalogue.indexWhere((c) => c.id == sevaId);
+    if (idx == -1) {
+      return _error<SevaCatalogueItem>(404, 'NOT_FOUND', 'Custom Seva not found.');
+    }
+    final existing = _catalogue[idx];
+    final updated = SevaCatalogueItem(
+      id: existing.id,
+      name: request.name?.trim() ?? existing.name,
+      description: existing.description,
+      capacityPerDay: request.capacity ?? existing.capacityPerDay,
+      isCustom: existing.isCustom,
+      activeDates: request.dates ?? existing.activeDates,
+      active: request.active ?? existing.active,
+    );
+    _catalogue[idx] = updated;
+    return ImSuccess<SevaCatalogueItem>(updated);
+  }
+
+  @override
+  Future<ImResult<ImAppointmentData?>> fetchCurrentAppointment({
+    String? centreId,
+  }) async {
+    if (!FeatureFlags.imAppointments) {
+      return const ImSuccess<ImAppointmentData?>(null);
+    }
+    await _delay();
+    return ImSuccess<ImAppointmentData?>(
+      _appointments
+          .where((a) => a.status == ImAppointmentStatus.active)
+          .firstOrNull,
+    );
+  }
+
+  @override
+  Future<ImResult<List<ImAppointmentData>>> fetchAppointmentHistory({
+    String? centreId,
+    int page = 0,
+    int size = 50,
+  }) async {
+    if (!FeatureFlags.imAppointments) {
+      return const ImSuccess<List<ImAppointmentData>>(<ImAppointmentData>[]);
+    }
     await _delay();
     return ImSuccess<List<ImAppointmentData>>(
-      List<ImAppointmentData>.unmodifiable(_appointmentHistory),
+      List<ImAppointmentData>.unmodifiable(_appointments),
     );
+  }
+
+  @override
+  Future<ImResult<ImAppointmentData>> appointIm(
+    ImAppointmentCreateRequestDto request,
+  ) async {
+    if (!FeatureFlags.imAppointments) {
+      return _featureDisabled<ImAppointmentData>('IM appointment creation');
+    }
+    await _delay();
+    if (request.devoteeId == mockPreacherUserId) {
+      return _error<ImAppointmentData>(
+        409,
+        'PREACHER_CANNOT_BE_IM',
+        'A preacher account can never be appointed as IM.',
+        title: 'Conflict',
+      );
+    }
+    if (_appointments.any((a) => a.status == ImAppointmentStatus.active)) {
+      return _error<ImAppointmentData>(
+        409,
+        'IM_ALREADY_ACTIVE',
+        'The outgoing IM appointment must end before appointing a new IM.',
+        title: 'Conflict',
+      );
+    }
+    final appt = ImAppointmentData(
+      id: 'appt-${_nextId++}',
+      centreId: request.centreId,
+      devoteeId: request.devoteeId,
+      devoteeName: request.devoteeId,
+      status: ImAppointmentStatus.active,
+      startedAt: _clock().toUtc(),
+    );
+    _appointments.insert(0, appt);
+    return ImSuccess<ImAppointmentData>(appt);
+  }
+
+  @override
+  Future<ImResult<ImAppointmentData>> terminateAppointment(
+    String appointmentId, {
+    ImAppointmentTerminateRequestDto? request,
+  }) async {
+    if (!FeatureFlags.imAppointments) {
+      return _featureDisabled<ImAppointmentData>('IM appointment termination');
+    }
+    await _delay();
+    final idx = _appointments.indexWhere((a) => a.id == appointmentId);
+    if (idx == -1) {
+      return _error<ImAppointmentData>(
+        404,
+        'NOT_FOUND',
+        'Appointment not found.',
+      );
+    }
+    final existing = _appointments[idx];
+    final ended = ImAppointmentData(
+      id: existing.id,
+      centreId: existing.centreId,
+      devoteeId: existing.devoteeId,
+      devoteeName: existing.devoteeName,
+      status: ImAppointmentStatus.ended,
+      startedAt: existing.startedAt,
+      endedAt: _clock().toUtc(),
+    );
+    _appointments[idx] = ended;
+    return ImSuccess<ImAppointmentData>(ended);
   }
 }

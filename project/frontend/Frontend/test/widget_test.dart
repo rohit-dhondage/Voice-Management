@@ -42,21 +42,22 @@ void main() {
       );
     });
 
-    test('computes Monday 11:59 PM IST Sadhana lock deadline', () {
+    test('computes exclusive Tuesday 00:00:00 IST Sadhana lock deadline', () {
       final weekStart = DateTime(2026, 12, 14);
       final lockUtc = AppDateTimeUtils.sadhanaLockDeadlineUtc(weekStart);
 
-      expect(lockUtc, DateTime.utc(2026, 12, 21, 18, 29));
+      // Tuesday 2026-12-22 00:00:00 IST == Monday 2026-12-21 18:30:00 UTC.
+      expect(lockUtc, DateTime.utc(2026, 12, 21, 18, 30, 0));
       expect(
         AppDateTimeUtils.isPastSadhanaLock(
-          DateTime.utc(2026, 12, 21, 18, 28),
+          DateTime.utc(2026, 12, 21, 18, 29, 59),
           weekStart,
         ),
         isFalse,
       );
       expect(
         AppDateTimeUtils.isPastSadhanaLock(
-          DateTime.utc(2026, 12, 21, 18, 30),
+          DateTime.utc(2026, 12, 21, 18, 30, 0),
           weekStart,
         ),
         isTrue,
@@ -155,7 +156,7 @@ void main() {
     test('exposes <= 5 destinations per role with proper access', () {
       final devotee = destinationsForRole(UserRole.devotee);
       final preacher = destinationsForRole(UserRole.preacher);
-      final im = destinationsForRole(UserRole.im);
+      final im = destinationsForRole(UserRole.devotee, isIm: true);
 
       expect(devotee.length, 4);
       expect(devotee.any((d) => d.branchIndex == AppRoutes.branchPreacher), isFalse);
@@ -172,11 +173,17 @@ void main() {
   });
 
   group('Route guards (computeAppRedirect)', () {
-    SessionUser makeUser(UserRole role, AccountStatus status) => SessionUser(
+    SessionUser makeUser(
+      UserRole role,
+      AccountStatus status, {
+      bool isIm = false,
+    }) =>
+        SessionUser(
           id: 'u1',
           uniqueId: 'GGD-00001',
           fullName: 'Test User',
           role: role,
+          isIm: isIm,
           accountStatus: status,
           residenceStatus: ResidenceStatus.activeResident,
           centreName: 'GGD VOICE',
@@ -225,7 +232,7 @@ void main() {
         makeUser(UserRole.preacher, AccountStatus.active),
       );
       final im = AuthenticatedSession(
-        makeUser(UserRole.im, AccountStatus.active),
+        makeUser(UserRole.devotee, AccountStatus.active, isIm: true),
       );
 
       expect(
@@ -280,33 +287,33 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(AppFloatingNavBar), findsOneWidget);
       expect(find.byType(NavigationRail), findsNothing);
 
       // Switch to Seva, select Roster sub-section, leave to Profile, return.
       final sevaTab = find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Seva'),
+        of: find.byType(AppFloatingNavBar),
+        matching: find.byTooltip('Seva roster and requests'),
       );
       final profileTab = find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('Profile'),
+        of: find.byType(AppFloatingNavBar),
+        matching: find.byTooltip('Profile and settings'),
       );
       await tester.tap(sevaTab);
       await tester.pumpAndSettle();
-      final rosterChip = find.widgetWithText(ChoiceChip, 'Roster');
-      await tester.ensureVisible(rosterChip);
+      final rosterTab = find.text('Roster');
+      await tester.ensureVisible(rosterTab);
       await tester.pumpAndSettle();
-      await tester.tap(rosterChip);
+      await tester.tap(rosterTab);
       await tester.pumpAndSettle();
-      expect(find.text('Monday – Sunday (IST)'), findsOneWidget);
+      expect(find.byType(AppMonthCalendar), findsOneWidget);
 
       await tester.tap(profileTab);
       await tester.pumpAndSettle();
       await tester.tap(sevaTab);
       await tester.pumpAndSettle();
 
-      expect(find.text('Monday – Sunday (IST)'), findsOneWidget);
+      expect(find.byType(AppMonthCalendar), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -329,7 +336,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(NavigationRail), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(AppFloatingNavBar), findsNothing);
 
       // Switch Devotee -> Preacher -> IM
       container.read(sessionControllerProvider.notifier).useMockPreacher();

@@ -6,18 +6,22 @@ import '../../../core/session/session_controller.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/date_time_utils.dart';
 import '../../../core/utils/responsive.dart';
+import '../../../core/utils/server_clock.dart';
 import '../../../shared/widgets/widgets.dart';
-import '../data/mock_leaderboard_repository.dart';
+import '../../groups/data/group_repository.dart';
+import '../../groups/domain/group_models.dart';
 import '../domain/leaderboard_models.dart';
 import 'leaderboard_controller.dart';
 
-/// Weekly and monthly group & combined leaderboards.
+/// Weekly and monthly group & combined leaderboards styled with dark-first
+/// bento cards and consistent per-group accent colours.
 ///
-/// Enforces:
-/// - Competition ranking (`1, 2, 2, 4, 5`) with ties crossing rank 5 included.
-/// - **SRS 10.5:** Devotees see Top 5 only; Preachers can toggle Full Rankings.
+/// Enforces (`openapi.yaml` v0.4.0):
+/// - `metricType`: `PERCENTAGE` (default) or `CONSISTENCY`, shown to 2 decimals.
+/// - Competition ranking (`1, 2, 2, 4, 5`) with ties shown as returned by server.
+/// - **SRS 10.5:** Devotees see Top 5 (+ own rank); Preachers can toggle Full Rankings.
 /// - **SRS 6:** Displays only `rank`, `devoteeName`, `uniqueId`, `groupName`, `score`.
-/// - `TODO`: Percentage / Consistency toggle awaits `metricType` in `openapi.yaml`.
+/// - Group filter chips load dynamically from `groupsListProvider`.
 class LeaderboardsScreen extends ConsumerWidget {
   const LeaderboardsScreen({super.key});
 
@@ -27,6 +31,8 @@ class LeaderboardsScreen extends ConsumerWidget {
     final controller = ref.read(leaderboardControllerProvider.notifier);
     final user = ref.watch(currentUserProvider);
     final isPreacher = user?.isPreacher ?? false;
+    final groupsAsync = ref.watch(groupsListProvider);
+    final nowUtc = ref.watch(serverClockProvider).nowUtc();
 
     return RefreshIndicator(
       onRefresh: controller.refresh,
@@ -40,13 +46,16 @@ class LeaderboardsScreen extends ConsumerWidget {
             children: [
               if (state.mySummary != null) ...[
                 _MyRankingsCard(summary: state.mySummary!),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.bentoGap),
               ],
               _LeaderboardFiltersCard(
                 state: state,
                 isPreacher: isPreacher,
+                groupsAsync: groupsAsync,
+                nowUtc: nowUtc,
                 onScopeChanged: controller.setScope,
                 onPeriodChanged: controller.setPeriod,
+                onMetricTypeChanged: controller.setMetricType,
                 onGroupChanged: controller.setGroup,
                 onPreviousPeriod: controller.goPreviousPeriod,
                 onNextPeriod: controller.goNextPeriod,
@@ -56,7 +65,7 @@ class LeaderboardsScreen extends ConsumerWidget {
               if (state.isLoading && state.entries.isEmpty)
                 const AppSkeletonList(
                   itemCount: 5,
-                  itemHeight: 72,
+                  itemHeight: 76,
                   semanticLabel: 'Loading leaderboard rankings',
                 )
               else if (state.errorMessage != null && state.entries.isEmpty)
@@ -70,11 +79,12 @@ class LeaderboardsScreen extends ConsumerWidget {
                   icon: Icons.leaderboard_outlined,
                   title: 'No locked rankings yet',
                   message:
-                      'Rankings update automatically after weekly scores permanently lock on Monday, 11:59 PM IST.',
+                      'Rankings update automatically after weekly scores permanently lock at Tuesday 12:00 AM IST.',
                 )
               else ...[
                 _RankingHeaderNote(
                   periodLabel: state.board?.periodLabel ?? '',
+                  metricType: state.metricType,
                   isMonthly: state.period == LeaderboardPeriod.monthly,
                   isFullView: state.showFullRankings && isPreacher,
                   entryCount: state.entries.length,
@@ -91,6 +101,7 @@ class LeaderboardsScreen extends ConsumerWidget {
                     final isMe = user != null && entry.uniqueId == user.uniqueId;
                     return _LeaderboardRowCard(
                       entry: entry,
+                      metricType: state.metricType,
                       isCurrentUser: isMe,
                     );
                   },
@@ -109,14 +120,8 @@ class LeaderboardsScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   isPreacher
-                      ? 'Competition ranking (1, 2, 2, 4). Scores update after Monday 11:59 PM IST lock.'
+                      ? 'Competition ranking (1, 2, 2, 4). Scores update after Tuesday 12:00 AM IST lock.'
                       : 'Showing Top 5 (including ties at rank 5). Full rankings are available to preachers only (SRS 10.5).',
-                  style: context.textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.xxs),
-                Text(
-                  'TODO: Percentage / Consistency switcher awaits metricType in openapi.yaml.',
                   style: context.textTheme.bodySmall,
                   textAlign: TextAlign.center,
                 ),
@@ -136,83 +141,83 @@ class _MyRankingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('My Rankings', style: context.textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
+    final accents = context.accentColors;
+
+    String formatRank(LeaderboardEntry? e) => e != null ? '#${e.rank}' : '—';
+    String? formatScore(LeaderboardEntry? e) =>
+        e != null ? '${e.score.toStringAsFixed(2)}%' : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('My Rankings', style: context.textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.xs),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final stack = constraints.maxWidth < 300;
+            final t1 = AppStatTile(
+              label: 'Weekly Group',
+              value: formatRank(summary.weeklyGroupRank),
+              subtitle: formatScore(summary.weeklyGroupRank),
+              accent: accents.blue,
+            );
+            final t2 = AppStatTile(
+              label: 'Weekly Combined',
+              value: formatRank(summary.weeklyCombinedRank),
+              subtitle: formatScore(summary.weeklyCombinedRank),
+              accent: accents.orange,
+            );
+            final t3 = AppStatTile(
+              label: 'Monthly Group',
+              value: formatRank(summary.monthlyGroupRank),
+              subtitle: formatScore(summary.monthlyGroupRank),
+              accent: accents.purple,
+            );
+            final t4 = AppStatTile(
+              label: 'Monthly Combined',
+              value: formatRank(summary.monthlyCombinedRank),
+              subtitle: formatScore(summary.monthlyCombinedRank),
+              accent: accents.green,
+            );
+
+            if (stack) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  t1,
+                  const SizedBox(height: AppSpacing.bentoGap),
+                  t2,
+                  const SizedBox(height: AppSpacing.bentoGap),
+                  t3,
+                  const SizedBox(height: AppSpacing.bentoGap),
+                  t4,
+                ],
+              );
+            }
+            return Column(
               children: [
-                _MyRankPill(
-                  label: 'Weekly Group',
-                  entry: summary.weeklyGroupRank,
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: t1),
+                    const SizedBox(width: AppSpacing.bentoGap),
+                    Expanded(child: t2),
+                  ],
                 ),
-                _MyRankPill(
-                  label: 'Weekly Combined',
-                  entry: summary.weeklyCombinedRank,
-                ),
-                _MyRankPill(
-                  label: 'Monthly Group',
-                  entry: summary.monthlyGroupRank,
-                ),
-                _MyRankPill(
-                  label: 'Monthly Combined',
-                  entry: summary.monthlyCombinedRank,
+                const SizedBox(height: AppSpacing.bentoGap),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: t3),
+                    const SizedBox(width: AppSpacing.bentoGap),
+                    Expanded(child: t4),
+                  ],
                 ),
               ],
-            ),
-          ],
+            );
+          },
         ),
-      ),
-    );
-  }
-}
-
-class _MyRankPill extends StatelessWidget {
-  const _MyRankPill({
-    required this.label,
-    required this.entry,
-  });
-
-  final String label;
-  final LeaderboardEntry? entry;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = context.textTheme;
-    final colorScheme = context.colorScheme;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: textTheme.labelSmall),
-            const SizedBox(height: AppSpacing.xxs),
-            Text(
-              entry != null
-                  ? '#${entry!.rank} • ${entry!.score.toStringAsFixed(1)}'
-                  : '—',
-              style: textTheme.titleSmall?.copyWith(color: colorScheme.primary),
-            ),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }
@@ -221,8 +226,11 @@ class _LeaderboardFiltersCard extends StatelessWidget {
   const _LeaderboardFiltersCard({
     required this.state,
     required this.isPreacher,
+    required this.groupsAsync,
+    required this.nowUtc,
     required this.onScopeChanged,
     required this.onPeriodChanged,
+    required this.onMetricTypeChanged,
     required this.onGroupChanged,
     required this.onPreviousPeriod,
     required this.onNextPeriod,
@@ -231,8 +239,11 @@ class _LeaderboardFiltersCard extends StatelessWidget {
 
   final LeaderboardState state;
   final bool isPreacher;
+  final AsyncValue<List<GroupSummary>> groupsAsync;
+  final DateTime nowUtc;
   final ValueChanged<LeaderboardScope> onScopeChanged;
   final ValueChanged<LeaderboardPeriod> onPeriodChanged;
+  final ValueChanged<LeaderboardMetricType> onMetricTypeChanged;
   final ValueChanged<String> onGroupChanged;
   final VoidCallback onPreviousPeriod;
   final VoidCallback onNextPeriod;
@@ -244,90 +255,133 @@ class _LeaderboardFiltersCard extends StatelessWidget {
         ? AppDateTimeUtils.formatWeekRange(state.weekStartDate)
         : AppDateTimeUtils.formatMonthFriendly(state.monthDate);
     final canGoNext = state.period == LeaderboardPeriod.weekly
-        ? state.canGoNextWeek
-        : state.canGoNextMonth;
+        ? state.canGoNextWeekFrom(nowUtc)
+        : state.canGoNextMonthFrom(nowUtc);
+    final activeGroupId = state.selectedGroupId ?? state.board?.groupId;
 
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Wrap(
-              spacing: AppSpacing.xs,
-              runSpacing: AppSpacing.xs,
-              children: [
-                for (final scope in LeaderboardScope.values)
-                  ChoiceChip(
-                    label: Text(scope.label),
-                    selected: state.scope == scope,
-                    onSelected: (_) => onScopeChanged(scope),
-                  ),
-                for (final period in LeaderboardPeriod.values)
-                  ChoiceChip(
-                    label: Text(period.label),
-                    selected: state.period == period,
-                    onSelected: (_) => onPeriodChanged(period),
-                  ),
-              ],
-            ),
-            if (isPreacher && state.scope == LeaderboardScope.group) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  for (final group in MockLeaderboardRepository.groups)
-                    FilterChip(
-                      label: Text(group.name),
-                      selected: state.selectedGroupId == group.id,
-                      onSelected: (_) => onGroupChanged(group.id),
-                    ),
-                ],
-              ),
+    return AppBentoCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final scope in LeaderboardScope.values)
+                ChoiceChip(
+                  label: Text(scope.label),
+                  selected: state.scope == scope,
+                  onSelected: (_) => onScopeChanged(scope),
+                ),
+              for (final period in LeaderboardPeriod.values)
+                ChoiceChip(
+                  label: Text(period.label),
+                  selected: state.period == period,
+                  onSelected: (_) => onPeriodChanged(period),
+                ),
             ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: [
+              for (final metric in LeaderboardMetricType.values)
+                ChoiceChip(
+                  label: Text(metric.label),
+                  selected: state.metricType == metric,
+                  onSelected: (_) => onMetricTypeChanged(metric),
+                ),
+            ],
+          ),
+          if (isPreacher && state.scope == LeaderboardScope.group) ...[
             const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                IconButton(
-                  tooltip: 'Previous ${state.period.label.toLowerCase()}',
-                  onPressed: onPreviousPeriod,
-                  icon: const Icon(Icons.chevron_left),
-                ),
-                Expanded(
-                  child: Text(
-                    periodTitle,
-                    style: context.textTheme.titleMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                IconButton(
-                  tooltip: canGoNext
-                      ? 'Next ${state.period.label.toLowerCase()}'
-                      : 'Latest locked period',
-                  onPressed: canGoNext ? onNextPeriod : null,
-                  icon: const Icon(Icons.chevron_right),
-                ),
-              ],
+            groupsAsync.when(
+              data: (groups) {
+                if (groups.isEmpty) {
+                  return Text(
+                    'No groups available.',
+                    style: context.textTheme.bodySmall,
+                  );
+                }
+                return Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    for (final group in groups)
+                      Builder(
+                        builder: (context) {
+                          final groupAccent =
+                              context.accentColors.forGroup(group.name);
+                          final isSelected = activeGroupId == group.id;
+                          return FilterChip(
+                            label: Text(group.name),
+                            selected: isSelected,
+                            selectedColor: groupAccent.tint,
+                            side: BorderSide(
+                              color: isSelected
+                                  ? groupAccent.foreground
+                                  : context.colorScheme.outlineVariant,
+                            ),
+                            onSelected: (_) => onGroupChanged(group.id),
+                          );
+                        },
+                      ),
+                  ],
+                );
+              },
+              loading: () => const AppLoadingSkeleton(
+                height: 36,
+                borderRadius: AppRadius.full,
+                semanticLabel: 'Loading Sadhana groups',
+              ),
+              error: (_, _) => Text(
+                'Unable to load groups.',
+                style: context.textTheme.bodySmall,
+              ),
             ),
-            if (isPreacher) ...[
-              const SizedBox(height: AppSpacing.xs),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  'Show Full Rankings',
-                  style: context.textTheme.bodyMedium,
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Previous ${state.period.label.toLowerCase()}',
+                onPressed: onPreviousPeriod,
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  periodTitle,
+                  style: context.textTheme.titleMedium,
+                  textAlign: TextAlign.center,
                 ),
-                subtitle: Text(
-                  'Preacher monitoring scope (off shows Top 5 + ties)',
-                  style: context.textTheme.bodySmall,
-                ),
-                value: state.showFullRankings,
-                onChanged: onToggleFull,
+              ),
+              IconButton(
+                tooltip: canGoNext
+                    ? 'Next ${state.period.label.toLowerCase()}'
+                    : 'Latest locked period',
+                onPressed: canGoNext ? onNextPeriod : null,
+                icon: const Icon(Icons.chevron_right),
               ),
             ],
+          ),
+          if (isPreacher) ...[
+            const SizedBox(height: AppSpacing.xs),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                'Show Full Rankings',
+                style: context.textTheme.bodyMedium,
+              ),
+              subtitle: Text(
+                'Preacher monitoring scope (off shows Top 5 + ties)',
+                style: context.textTheme.bodySmall,
+              ),
+              value: state.showFullRankings,
+              onChanged: onToggleFull,
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -336,12 +390,14 @@ class _LeaderboardFiltersCard extends StatelessWidget {
 class _RankingHeaderNote extends StatelessWidget {
   const _RankingHeaderNote({
     required this.periodLabel,
+    required this.metricType,
     required this.isMonthly,
     required this.isFullView,
     required this.entryCount,
   });
 
   final String periodLabel;
+  final LeaderboardMetricType metricType;
   final bool isMonthly;
   final bool isFullView;
   final int entryCount;
@@ -361,8 +417,8 @@ class _RankingHeaderNote extends StatelessWidget {
         ),
         Text(
           isMonthly
-              ? '$periodLabel • Locked weekly avg'
-              : periodLabel,
+              ? '${metricType.label} • $periodLabel • Locked weekly avg'
+              : '${metricType.label} • $periodLabel',
           style: context.textTheme.bodySmall,
         ),
       ],
@@ -373,82 +429,163 @@ class _RankingHeaderNote extends StatelessWidget {
 class _LeaderboardRowCard extends StatelessWidget {
   const _LeaderboardRowCard({
     required this.entry,
+    required this.metricType,
     required this.isCurrentUser,
   });
 
   final LeaderboardEntry entry;
+  final LeaderboardMetricType metricType;
   final bool isCurrentUser;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = context.textTheme;
     final colorScheme = context.colorScheme;
-    final semanticColors = context.semanticColors;
-
+    final accents = context.accentColors;
+    final groupAccent = accents.forGroup(entry.groupName);
     final isTopThree = entry.rank <= 3;
+    final scoreText = '${entry.score.toStringAsFixed(2)}%';
 
     return Semantics(
       label:
-          'Rank ${entry.rank}, ${entry.devoteeName}, ${entry.uniqueId}, ${entry.groupName}, score ${entry.score.toStringAsFixed(1)}',
+          'Rank ${entry.rank}, ${entry.devoteeName}, ${entry.uniqueId}, ${entry.groupName}, ${metricType.label} $scoreText',
       child: ExcludeSemantics(
-        child: Card(
-          color: isCurrentUser
-              ? colorScheme.primaryContainer
-              : colorScheme.surface,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
+        child: AppBentoCard(
+          radius: AppRadius.cardSm,
+          accent: isCurrentUser ? groupAccent : null,
+          borderColor:
+              isCurrentUser ? groupAccent.foreground.withValues(alpha: 0.6) : null,
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final stackScore = constraints.maxWidth < 300 &&
+                  MediaQuery.textScalerOf(context).scale(14) > 20;
+
+              final rankBadge = DecoratedBox(
+                decoration: BoxDecoration(
+                  color: isTopThree
+                      ? accents.yellow.tint
+                      : colorScheme.surfaceContainerHigh,
+                  shape: BoxShape.circle,
+                  border: Border.all(
                     color: isTopThree
-                        ? semanticColors.warningContainer
-                        : semanticColors.neutralContainer,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                        ? accents.yellow.foreground.withValues(alpha: 0.5)
+                        : colorScheme.outlineVariant,
+                    width: AppBorder.hairline,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                      vertical: AppSpacing.xs,
-                    ),
-                    child: Text(
-                      '#${entry.rank}',
-                      style: textTheme.titleSmall?.copyWith(
-                        color: isTopThree
-                            ? semanticColors.onWarningContainer
-                            : semanticColors.onNeutralContainer,
+                ),
+                child: SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '#${entry.rank}',
+                        style: textTheme.labelLarge?.copyWith(
+                          color: isTopThree
+                              ? accents.yellow.foreground
+                              : colorScheme.onSurface,
+                        ),
                       ),
                     ),
                   ),
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+              );
+
+              final infoColumn = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isCurrentUser
+                        ? '${entry.devoteeName} (You)'
+                        : entry.devoteeName,
+                    style: textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xxs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(
-                        isCurrentUser
-                            ? '${entry.devoteeName} (You)'
-                            : entry.devoteeName,
-                        style: textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.xxs),
-                      Text(
-                        '${entry.uniqueId} • ${entry.groupName}',
-                        style: textTheme.bodySmall,
+                      Text(entry.uniqueId, style: textTheme.bodySmall),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: groupAccent.tint,
+                          borderRadius: BorderRadius.circular(AppRadius.full),
+                          border: Border.all(
+                            color:
+                                groupAccent.foreground.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.xs,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            entry.groupName,
+                            style: textTheme.labelSmall?.copyWith(
+                              letterSpacing: 0.2,
+                              color: groupAccent.foreground,
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),
+                ],
+              );
+
+              final scoreWidget = Text(
+                scoreText,
+                style: textTheme.titleLarge?.copyWith(
+                  color: isCurrentUser
+                      ? groupAccent.foreground
+                      : colorScheme.onSurface,
                 ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  entry.score.toStringAsFixed(1),
-                  style: textTheme.titleLarge?.copyWith(
-                    color: colorScheme.primary,
+              );
+
+              if (stackScore) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        rankBadge,
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(child: infoColumn),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: scoreWidget,
+                      ),
+                    ),
+                  ],
+                );
+              }
+
+              return Row(
+                children: [
+                  rankBadge,
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(child: infoColumn),
+                  const SizedBox(width: AppSpacing.xs),
+                  Flexible(
+                    flex: 0,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: scoreWidget,
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ),
       ),

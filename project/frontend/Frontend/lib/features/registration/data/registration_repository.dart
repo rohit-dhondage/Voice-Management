@@ -1,6 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_env.dart';
+import '../../../core/network/dio_client.dart';
+import '../../profile/domain/profile_models.dart';
 import '../domain/registration_models.dart';
+import 'dio_registration_repository.dart';
 import 'mock_registration_repository.dart';
 import 'registration_dtos.dart';
 
@@ -19,6 +25,12 @@ abstract interface class RegistrationRepository {
     DevoteeRegistrationRequestDto request,
   );
 
+  /// `POST /registrations/preachers` (public, requires OTP `verificationToken`,
+  /// `FeatureFlags.preacherOnboarding`)
+  Future<RegistrationResult<RegistrationStatusRecord>> submitPreacherOnboarding(
+    PreacherOnboardingRequestDto request,
+  );
+
   /// `GET /registrations/me/status`
   ///
   /// TODO: Confirm pre-login verification mechanism vs JWT-authenticated
@@ -33,11 +45,29 @@ abstract interface class RegistrationRepository {
     DevoteeRegistrationResubmitRequestDto request,
   );
 
-  /// Returns the latest mock draft for pre-filling rejected resubmissions.
-  /// Will be mapped from server profile/status data once backend finalises it.
+  /// `POST /users/me/profile-photo` (multipart, max 5 MB JPEG/PNG/WebP).
+  /// Pass [verificationToken] via `X-Verification-Token` header during
+  /// registration before login.
+  Future<RegistrationResult<String>> uploadProfilePhoto({
+    required Uint8List bytes,
+    required String filename,
+    required String contentType,
+    String? verificationToken,
+  });
+
+  /// `GET /registrations/{id}/history` (`FeatureFlags.registrationHistory`)
+  Future<RegistrationResult<List<AuditHistoryItem>>> fetchRegistrationHistory(
+    String registrationId,
+  );
+
+  /// Returns the latest client draft as a fallback for pre-filling rejected
+  /// resubmissions when `GET /users/me` data is unavailable (e.g. 403 fallback).
   RegistrationDraft getCurrentDraft();
 }
 
 final registrationRepositoryProvider = Provider<RegistrationRepository>((ref) {
-  return MockRegistrationRepository();
+  if (AppEnv.useMock) {
+    return MockRegistrationRepository();
+  }
+  return DioRegistrationRepository(ref.watch(dioProvider));
 });

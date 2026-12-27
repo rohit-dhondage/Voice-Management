@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/utils/date_time_utils.dart';
+import '../../../core/utils/server_clock.dart';
 import '../data/sadhana_dtos.dart';
 import '../data/sadhana_repository.dart';
 import '../domain/sadhana_models.dart';
@@ -11,6 +13,7 @@ class SadhanaWeekState {
     required this.selectedDate,
     this.week,
     this.summary,
+    this.stats,
     this.isLoading = true,
     this.errorMessage,
     this.isOffline = false,
@@ -20,24 +23,28 @@ class SadhanaWeekState {
   final DateTime selectedDate;
   final SadhanaWeek? week;
   final SadhanaScoreSummary? summary;
+  final SadhanaStats? stats;
   final bool isLoading;
   final String? errorMessage;
   final bool isOffline;
 
   SadhanaEntry? get selectedEntry => week?.entryForDate(selectedDate);
 
-  bool get canGoNextWeek {
+  bool canGoNextWeekFrom(DateTime nowUtc) {
     final currentWeekStart = AppDateTimeUtils.weekStartMonday(
-      AppDateTimeUtils.todayIstDate(),
+      AppDateTimeUtils.toIstWallClock(nowUtc),
     );
     return weekStartDate.isBefore(currentWeekStart);
   }
+
+  bool get canGoNextWeek => canGoNextWeekFrom(DateTime.now().toUtc());
 
   SadhanaWeekState copyWith({
     DateTime? weekStartDate,
     DateTime? selectedDate,
     SadhanaWeek? week,
     SadhanaScoreSummary? summary,
+    SadhanaStats? stats,
     bool? isLoading,
     String? errorMessage,
     bool clearError = false,
@@ -48,6 +55,7 @@ class SadhanaWeekState {
       selectedDate: selectedDate ?? this.selectedDate,
       week: week ?? this.week,
       summary: summary ?? this.summary,
+      stats: stats ?? this.stats,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       isOffline: isOffline ?? this.isOffline,
@@ -89,11 +97,19 @@ class SadhanaWeekController extends Notifier<SadhanaWeekState> {
     final repo = ref.read(sadhanaRepositoryProvider);
     final weekResult = await repo.fetchWeek(normalized);
     SadhanaScoreSummary? nextSummary = state.summary;
+    SadhanaStats? nextStats = state.stats;
 
     if (alsoLoadSummary) {
       final summaryResult = await repo.fetchScoreSummary();
       if (summaryResult is SadhanaSuccess<SadhanaScoreSummary>) {
         nextSummary = summaryResult.value;
+      }
+      if (FeatureFlags.sadhanaStats) {
+        final statsResult = await repo.fetchStats();
+        if (statsResult is SadhanaSuccess<SadhanaStats?> &&
+            statsResult.value != null) {
+          nextStats = statsResult.value;
+        }
       }
     }
 
@@ -102,6 +118,7 @@ class SadhanaWeekController extends Notifier<SadhanaWeekState> {
         state = state.copyWith(
           week: value,
           summary: nextSummary,
+          stats: nextStats,
           isLoading: false,
         );
       case SadhanaError(:final failure):
@@ -126,7 +143,8 @@ class SadhanaWeekController extends Notifier<SadhanaWeekState> {
       loadWeek(state.weekStartDate.subtract(const Duration(days: 7)));
 
   Future<void> goNextWeek() {
-    if (!state.canGoNextWeek) return Future<void>.value();
+    final nowUtc = ref.read(serverClockProvider).nowUtc();
+    if (!state.canGoNextWeekFrom(nowUtc)) return Future<void>.value();
     return loadWeek(state.weekStartDate.add(const Duration(days: 7)));
   }
 
@@ -172,6 +190,7 @@ final sadhanaActivitiesProvider =
 class SadhanaHistoryState {
   const SadhanaHistoryState({
     this.entries = const <SadhanaEntry>[],
+    this.stats,
     this.page = 0,
     this.hasNextPage = false,
     this.isLoading = true,
@@ -181,6 +200,7 @@ class SadhanaHistoryState {
   });
 
   final List<SadhanaEntry> entries;
+  final SadhanaStats? stats;
   final int page;
   final bool hasNextPage;
   final bool isLoading;
@@ -190,6 +210,7 @@ class SadhanaHistoryState {
 
   SadhanaHistoryState copyWith({
     List<SadhanaEntry>? entries,
+    SadhanaStats? stats,
     int? page,
     bool? hasNextPage,
     bool? isLoading,
@@ -200,6 +221,7 @@ class SadhanaHistoryState {
   }) {
     return SadhanaHistoryState(
       entries: entries ?? this.entries,
+      stats: stats ?? this.stats,
       page: page ?? this.page,
       hasNextPage: hasNextPage ?? this.hasNextPage,
       isLoading: isLoading ?? this.isLoading,
@@ -228,15 +250,24 @@ class SadhanaHistoryController
       isOffline: false,
     );
 
-    final result = await ref.read(sadhanaRepositoryProvider).fetchHistory(
-          page: 0,
-          size: _pageSize,
-        );
+    final repo = ref.read(sadhanaRepositoryProvider);
+    final result = await repo.fetchHistory(
+      page: 0,
+      size: _pageSize,
+    );
+    SadhanaStats? nextStats = state.stats;
+    if (FeatureFlags.sadhanaStats) {
+      final statsRes = await repo.fetchStats();
+      if (statsRes is SadhanaSuccess<SadhanaStats?> && statsRes.value != null) {
+        nextStats = statsRes.value;
+      }
+    }
 
     switch (result) {
       case SadhanaSuccess(:final value):
         state = state.copyWith(
           entries: value.entries,
+          stats: nextStats,
           page: value.meta.page,
           hasNextPage: value.meta.hasNextPage,
           isLoading: false,

@@ -34,30 +34,36 @@ class AppStatusChip extends StatelessWidget {
     final semanticColors = context.semanticColors;
     final textTheme = context.textTheme;
 
-    final (backgroundColor, foregroundColor, defaultIcon) = switch (tone) {
+    final (backgroundColor, foregroundColor, borderColor, defaultIcon) =
+        switch (tone) {
       AppStatusTone.neutral => (
           semanticColors.neutralContainer,
           semanticColors.onNeutralContainer,
+          colorScheme.outlineVariant,
           Icons.circle_outlined,
         ),
       AppStatusTone.info => (
           semanticColors.infoContainer,
           semanticColors.onInfoContainer,
+          semanticColors.info.withValues(alpha: 0.35),
           Icons.info_outline,
         ),
       AppStatusTone.success => (
           semanticColors.successContainer,
           semanticColors.onSuccessContainer,
+          semanticColors.success.withValues(alpha: 0.35),
           Icons.check_circle_outline,
         ),
       AppStatusTone.warning => (
           semanticColors.warningContainer,
           semanticColors.onWarningContainer,
+          semanticColors.warning.withValues(alpha: 0.35),
           Icons.schedule_outlined,
         ),
       AppStatusTone.error => (
           colorScheme.errorContainer,
           colorScheme.onErrorContainer,
+          colorScheme.error.withValues(alpha: 0.35),
           Icons.error_outline,
         ),
     };
@@ -69,6 +75,10 @@ class AppStatusChip extends StatelessWidget {
           decoration: BoxDecoration(
             color: backgroundColor,
             borderRadius: BorderRadius.circular(AppRadius.full),
+            border: Border.all(
+              color: borderColor,
+              width: AppBorder.hairline,
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(

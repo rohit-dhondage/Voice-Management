@@ -1,8 +1,10 @@
-/// Exact role enum from `UserProfile.role` in `openapi.yaml` (v0.2.0).
+/// Exact role enum from `UserProfile.role` in `openapi.yaml` (v0.4.0).
+///
+/// IM is a designation flag (`SessionUser.isIm`) on a `DEVOTEE` account —
+/// never a separate role and never a `PREACHER`.
 enum UserRole {
   devotee('DEVOTEE', 'Devotee'),
-  preacher('PREACHER', 'Preacher'),
-  im('IM', 'IM (Seva In-charge)');
+  preacher('PREACHER', 'Preacher');
 
   const UserRole(this.apiValue, this.label);
 
@@ -71,8 +73,14 @@ class SessionUser {
     required this.residenceStatus,
     required this.centreName,
     required this.groupName,
+    this.isIm = false,
+    this.onBreak = false,
+    this.dailySadhanaReminderEnabled = true,
     this.rejectionReason,
-  });
+  }) : assert(
+          !(role == UserRole.preacher && isIm),
+          'A preacher can never hold an active IM designation.',
+        );
 
   final String id;
   final String uniqueId;
@@ -82,11 +90,13 @@ class SessionUser {
   final ResidenceStatus residenceStatus;
   final String centreName;
   final String groupName;
+  final bool isIm;
+  final bool onBreak;
+  final bool dailySadhanaReminderEnabled;
   final String? rejectionReason;
 
   bool get isActive => accountStatus == AccountStatus.active;
   bool get isPreacher => role == UserRole.preacher;
-  bool get isIm => role == UserRole.im;
 }
 
 /// Auth/session state driving `go_router` redirects and role-based shell tabs.

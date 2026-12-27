@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../network/token_storage.dart';
 import 'session_models.dart';
 
 /// Holds the current authentication/session state.
@@ -16,6 +19,12 @@ class SessionController extends Notifier<AuthSessionState> {
     required String accessToken,
     required String refreshToken,
   }) {
+    unawaited(
+      ref.read(tokenStorageProvider).saveTokens(
+            accessToken: accessToken,
+            refreshToken: refreshToken,
+          ),
+    );
     state = AuthenticatedSession(
       user,
       accessToken: accessToken,
@@ -23,7 +32,10 @@ class SessionController extends Notifier<AuthSessionState> {
     );
   }
 
-  void signOut() => state = const UnauthenticatedSession();
+  void signOut() {
+    unawaited(ref.read(tokenStorageProvider).clearTokens());
+    state = const UnauthenticatedSession();
+  }
 
   void updateDisplayName(String fullName) {
     final current = state;
@@ -39,6 +51,9 @@ class SessionController extends Notifier<AuthSessionState> {
         residenceStatus: user.residenceStatus,
         centreName: user.centreName,
         groupName: user.groupName,
+        isIm: user.isIm,
+        onBreak: user.onBreak,
+        dailySadhanaReminderEnabled: user.dailySadhanaReminderEnabled,
         rejectionReason: user.rejectionReason,
       ),
       accessToken: current.accessToken,
@@ -82,7 +97,8 @@ class SessionController extends Notifier<AuthSessionState> {
     id: '00000000-0000-4000-8000-000000000003',
     uniqueId: 'GGD-00007',
     fullName: 'Mock IM',
-    role: UserRole.im,
+    role: UserRole.devotee,
+    isIm: true,
     accountStatus: AccountStatus.active,
     residenceStatus: ResidenceStatus.activeResident,
     centreName: 'GGD VOICE',

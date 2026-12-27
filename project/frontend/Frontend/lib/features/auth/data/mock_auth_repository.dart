@@ -67,6 +67,7 @@ class MockAuthRepository implements AuthRepository {
             instance: '/api/v1/auth/otp/request',
             code: 'RATE_LIMIT_EXCEEDED',
           ),
+          retryAfterSeconds: resendCooldownSeconds,
         ),
       );
     }
@@ -210,10 +211,15 @@ class MockAuthRepository implements AuthRepository {
       );
     }
 
+    // Rotate refresh token per v0.4.0 contract (old refresh token invalidated).
+    _invalidatedRefreshTokens.add(request.refreshToken);
+    final rotatedToken =
+        'mock-refresh-rotated-${_clock().millisecondsSinceEpoch}';
+
     return AuthSuccess<AuthTokens>(
       AuthTokens(
         accessToken: 'mock-access-refreshed-${_clock().millisecondsSinceEpoch}',
-        refreshToken: request.refreshToken,
+        refreshToken: rotatedToken,
         tokenType: 'Bearer',
         expiresAt: _clock().toUtc().add(const Duration(hours: 1)),
       ),
@@ -249,7 +255,8 @@ class MockAuthRepository implements AuthRepository {
           id: '00000000-0000-4000-8000-000000000003',
           uniqueId: 'GGD-00007',
           fullName: 'Mock IM',
-          role: UserRole.im,
+          role: UserRole.devotee,
+          isIm: true,
           accountStatus: AccountStatus.active,
           residenceStatus: ResidenceStatus.activeResident,
           centreName: 'GGD VOICE',

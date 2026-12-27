@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_env.dart';
+import '../../../core/network/dio_client.dart';
 import '../domain/notification_models.dart';
+import 'dio_notification_repository.dart';
 import 'mock_notification_repository.dart';
 import 'notification_dtos.dart';
 
-/// Repository contract matching the Notifications module in `openapi.yaml` (v0.2.0) strictly.
+/// Repository contract matching the Notifications module in `openapi.yaml` (v0.4.0).
 abstract interface class NotificationRepository {
   /// `GET /notifications`
   Future<NotificationResult<NotificationPage>> fetchNotifications({
@@ -35,5 +38,8 @@ abstract interface class NotificationRepository {
 }
 
 final notificationRepositoryProvider = Provider<NotificationRepository>((ref) {
-  return MockNotificationRepository();
+  if (AppEnv.useMock) {
+    return MockNotificationRepository();
+  }
+  return DioNotificationRepository(ref.watch(dioProvider));
 });

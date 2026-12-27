@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sadhna_tracker/core/network/app_failure.dart';
 import 'package:sadhna_tracker/core/theme/app_theme.dart';
-import 'package:sadhna_tracker/core/utils/date_time_utils.dart';
 import 'package:sadhna_tracker/features/im/data/im_dtos.dart';
 import 'package:sadhna_tracker/features/im/data/im_repository.dart';
 import 'package:sadhna_tracker/features/im/data/mock_im_repository.dart';
@@ -13,11 +12,14 @@ import 'package:sadhna_tracker/features/seva/domain/seva_models.dart';
 import 'package:sadhna_tracker/shared/models/decision_request.dart';
 
 void main() {
-  group('MockImRepository rules', () {
+  group('MockImRepository v0.4.0 rules', () {
     late MockImRepository repo;
 
     setUp(() {
-      repo = MockImRepository(simulatedDelay: Duration.zero);
+      repo = MockImRepository(
+        simulatedDelay: Duration.zero,
+        clock: () => DateTime.utc(2026, 12, 25, 6, 0),
+      );
     });
 
     test('blocks assigning Seva to active IM account with 409', () async {
@@ -25,35 +27,69 @@ void main() {
         SevaAssignmentCreateRequestDto(
           devoteeId: MockImRepository.mockImUserId,
           sevaId: 'seva-morning-offering',
-          slotId: 'slot-morning',
-          assignmentDate: AppDateTimeUtils.todayIstDate(),
+          assignmentDate: DateTime(2026, 12, 26),
         ),
       );
-      expect(res, isA<ImError<SevaAssignment>>());
-      expect((res as ImError<SevaAssignment>).failure, isA<ConflictFailure>());
+      expect(res, isA<ImError<SevaAssignmentData>>());
+      expect(
+        (res as ImError<SevaAssignmentData>).failure,
+        isA<ConflictFailure>(),
+      );
     });
 
-    test('marks alternative allocation as ALTERNATIVE_SEVA_ASSIGNED', () async {
-      // ireq-1 requested seva-morning-offering / slot-morning
-      final assignRes = await repo.createAssignment(
+    test('requires non-empty overrideReason when overriding frequency limit',
+        () async {
+      final bad = await repo.createAssignment(
         SevaAssignmentCreateRequestDto(
           devoteeId: 'u-dev-1',
-          sevaId: 'seva-prasadam-area',
-          slotId: 'slot-evening',
-          assignmentDate: AppDateTimeUtils.todayIstDate(),
-          requestId: 'ireq-1',
+          sevaId: 'seva-corridor-area',
+          assignmentDate: DateTime(2026, 12, 26),
+          overrideFrequencyLimit: true,
+          overrideReason: '  ',
         ),
       );
-      expect(assignRes, isA<ImSuccess<SevaAssignment>>());
+      expect(bad, isA<ImError<SevaAssignmentData>>());
+      expect(
+        (bad as ImError<SevaAssignmentData>).failure,
+        isA<ValidationFailure>(),
+      );
 
-      final reqsRes = await repo.fetchRequests();
-      final req1 = (reqsRes as ImSuccess<List<SevaRequest>>)
-          .value
-          .firstWhere((r) => r.id == 'ireq-1');
-      expect(req1.status, SevaRequestStatus.alternativeSevaAssigned);
+      final ok = await repo.createAssignment(
+        SevaAssignmentCreateRequestDto(
+          devoteeId: 'u-dev-1',
+          sevaId: 'seva-corridor-area',
+          assignmentDate: DateTime(2026, 12, 26),
+          overrideFrequencyLimit: true,
+          overrideReason: 'Needed for Sunday festival',
+        ),
+      );
+      expect(ok, isA<ImSuccess<SevaAssignmentData>>());
     });
 
-    test('enforces mandatory rejection reason on completion & change requests',
+    test('rejects capacity below already assigned count on future dates',
+        () async {
+      // seva-prasadam-area has 2 assigned tomorrow (iasg-1 & iasg-2)
+      final bad = await repo.updateSevaCapacity(
+        'seva-prasadam-area',
+        const ImSevaCapacityUpdateRequestDto(capacityPerDay: 1),
+      );
+      expect(bad, isA<ImError<SevaCatalogueItem>>());
+      expect(
+        (bad as ImError<SevaCatalogueItem>).failure.code,
+        'CAPACITY_BELOW_ASSIGNED',
+      );
+
+      final ok = await repo.updateSevaCapacity(
+        'seva-prasadam-area',
+        const ImSevaCapacityUpdateRequestDto(capacityPerDay: 3),
+      );
+      expect(
+        (ok as ImSuccess<SevaCatalogueItem>).value.capacityPerDay,
+        3,
+      );
+    });
+
+    test('enforces mandatory rejection reason and transitions late status',
         () async {
       final badComp = await repo.decideCompletion(
         'icmp-1',
@@ -77,72 +113,82 @@ void main() {
         (okComp as ImSuccess<SevaCompletion>).value.verificationStatus,
         SevaVerificationStatus.lateRejected,
       );
+    });
 
-      final badChg = await repo.decideChangeRequest(
-        'ichg-1',
-        const DecisionRequestDto(decision: DecisionAction.reject, reason: ''),
+    test('releases assignment and resigns active IM appointment', () async {
+      final rel = await repo.updateAssignment(
+        'iasg-1',
+        const SevaAssignmentUpdateRequestDto(status: 'RELEASED'),
       );
-      expect(badChg, isA<ImError<SevaChangeRequest>>());
+      expect(
+        (rel as ImSuccess<SevaAssignmentData>).value.status,
+        SevaAssignmentDataStatus.released,
+      );
+
+      final resigned = await repo.resignAppointment();
+      expect(
+        (resigned as ImSuccess<ImAppointmentData>).value.status,
+        ImAppointmentStatus.ended,
+      );
     });
   });
 
-  group('ImDashboardScreen widget checks', () {
-    testWidgets(
-      'switches all 6 sections cleanly on 320 dp @ 2.0x text scale',
-      (tester) async {
-        tester.view.physicalSize = const Size(320, 740);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
+  group('ImDashboardScreen v0.4.0 widget checks', () {
+    testWidgets('switches all 5 sections cleanly on 320 dp @ 2.0x text scale',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              imRepositoryProvider.overrideWithValue(
-                MockImRepository(simulatedDelay: Duration.zero),
-              ),
-            ],
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: const MediaQuery(
-                data: MediaQueryData(
-                  size: Size(320, 740),
-                  textScaler: TextScaler.linear(2.0),
-                ),
-                child: Scaffold(body: ImDashboardScreen()),
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            imRepositoryProvider.overrideWithValue(
+              MockImRepository(
+                simulatedDelay: Duration.zero,
+                clock: () => DateTime.utc(2026, 12, 25, 6, 0),
               ),
             ),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(320, 740),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(body: ImDashboardScreen()),
+            ),
           ),
-        );
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Active IM • Seva Exempt'), findsOneWidget);
+      expect(find.text('Pending Completion Reports'), findsOneWidget);
+
+      Future<void> openSection(String label) async {
+        final chip = find.widgetWithText(ChoiceChip, label);
+        await tester.ensureVisible(chip);
         await tester.pumpAndSettle();
+        await tester.tap(chip);
+        await tester.pumpAndSettle();
+      }
 
-        expect(find.text('Active IM • Seva Exempt'), findsOneWidget);
-        expect(find.text('Incoming Seva Requests'), findsOneWidget);
+      await openSection('Shortages');
+      expect(find.text('Unfilled Seva Shortages'), findsOneWidget);
 
-        Future<void> openSection(String label) async {
-          final chip = find.widgetWithText(ChoiceChip, label);
-          await tester.ensureVisible(chip);
-          await tester.pumpAndSettle();
-          await tester.tap(chip);
-          await tester.pumpAndSettle();
-        }
+      await openSection('Catalogue');
+      expect(find.text('Seva Capacity (Future Dates)'), findsOneWidget);
 
-        await openSection('Completions');
-        expect(find.text('Pending Completion Reports'), findsOneWidget);
+      await openSection('Assign');
+      expect(find.text('Assign Devotee to Seva'), findsOneWidget);
+      expect(find.text('Released'), findsWidgets);
 
-        await openSection('Changes');
-        expect(find.text('Assignment Change Requests'), findsOneWidget);
+      await openSection('Appointment');
+      expect(find.text('Resign as Active IM'), findsOneWidget);
 
-        await openSection('Slots');
-        expect(find.text('Seva Slots & Capacity'), findsOneWidget);
-
-        await openSection('Shortages');
-        expect(find.text('Unfilled Seva Shortages'), findsOneWidget);
-
-        await openSection('Appointment');
-        expect(find.text('IM Appointment [Proposed]'), findsOneWidget);
-
-        expect(tester.takeException(), isNull);
-      },
-    );
+      expect(tester.takeException(), isNull);
+    });
   });
 }

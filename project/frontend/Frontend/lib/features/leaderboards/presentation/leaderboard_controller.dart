@@ -2,8 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/session/session_controller.dart';
 import '../../../core/utils/date_time_utils.dart';
+import '../../../core/utils/server_clock.dart';
 import '../data/leaderboard_repository.dart';
-import '../data/mock_leaderboard_repository.dart';
 import '../domain/leaderboard_models.dart';
 
 class LeaderboardState {
@@ -12,7 +12,8 @@ class LeaderboardState {
     required this.monthDate,
     this.scope = LeaderboardScope.group,
     this.period = LeaderboardPeriod.weekly,
-    this.selectedGroupId = 'grp-arjuna',
+    this.metricType = LeaderboardMetricType.percentage,
+    this.selectedGroupId,
     this.showFullRankings = false,
     this.board,
     this.entries = const <LeaderboardEntry>[],
@@ -29,7 +30,11 @@ class LeaderboardState {
   final DateTime monthDate;
   final LeaderboardScope scope;
   final LeaderboardPeriod period;
-  final String selectedGroupId;
+  final LeaderboardMetricType metricType;
+
+  /// Selected group UUID for preacher group filtering.
+  /// `null` lets the backend default to the authenticated user's own group.
+  final String? selectedGroupId;
   final bool showFullRankings;
   final LeaderboardBoard? board;
   final List<LeaderboardEntry> entries;
@@ -43,15 +48,16 @@ class LeaderboardState {
 
   String get monthApiParam => AppDateTimeUtils.formatMonthForApi(monthDate);
 
-  bool get canGoNextWeek {
-    final lastLockedWeekStart = AppDateTimeUtils.weekStartMonday(
-      AppDateTimeUtils.todayIstDate(),
-    ).subtract(const Duration(days: 7));
+  bool canGoNextWeekFrom(DateTime nowUtc) {
+    final ist = AppDateTimeUtils.toIstWallClock(nowUtc);
+    final todayIst = DateTime(ist.year, ist.month, ist.day);
+    final lastLockedWeekStart = AppDateTimeUtils.weekStartMonday(todayIst)
+        .subtract(const Duration(days: 7));
     return weekStartDate.isBefore(lastLockedWeekStart);
   }
 
-  bool get canGoNextMonth {
-    final now = AppDateTimeUtils.todayIstDate();
+  bool canGoNextMonthFrom(DateTime nowUtc) {
+    final now = AppDateTimeUtils.toIstWallClock(nowUtc);
     return monthDate.year < now.year ||
         (monthDate.year == now.year && monthDate.month < now.month);
   }
@@ -61,7 +67,9 @@ class LeaderboardState {
     DateTime? monthDate,
     LeaderboardScope? scope,
     LeaderboardPeriod? period,
+    LeaderboardMetricType? metricType,
     String? selectedGroupId,
+    bool clearSelectedGroup = false,
     bool? showFullRankings,
     LeaderboardBoard? board,
     List<LeaderboardEntry>? entries,
@@ -79,7 +87,10 @@ class LeaderboardState {
       monthDate: monthDate ?? this.monthDate,
       scope: scope ?? this.scope,
       period: period ?? this.period,
-      selectedGroupId: selectedGroupId ?? this.selectedGroupId,
+      metricType: metricType ?? this.metricType,
+      selectedGroupId: clearSelectedGroup
+          ? null
+          : (selectedGroupId ?? this.selectedGroupId),
       showFullRankings: showFullRankings ?? this.showFullRankings,
       board: board ?? this.board,
       entries: entries ?? this.entries,
@@ -99,26 +110,23 @@ class LeaderboardController extends Notifier<LeaderboardState> {
 
   @override
   LeaderboardState build() {
-    final todayIst = AppDateTimeUtils.todayIstDate();
+    final nowUtc = ref.watch(serverClockProvider).nowUtc();
+    final ist = AppDateTimeUtils.toIstWallClock(nowUtc);
+    final todayIst = DateTime(ist.year, ist.month, ist.day);
     final lastCompletedWeek =
         AppDateTimeUtils.weekStartMonday(todayIst).subtract(
       const Duration(days: 7),
     );
     final monthStart = DateTime(todayIst.year, todayIst.month, 1);
 
-    final user = ref.watch(currentUserProvider);
-    final defaultGroupId = MockLeaderboardRepository.groups
-            .where((g) => g.name.toLowerCase() == user?.groupName.toLowerCase())
-            .map((g) => g.id)
-            .firstOrNull ??
-        'grp-arjuna';
+    // Watch session changes so role/user switches reset leaderboard state cleanly.
+    ref.watch(currentUserProvider);
 
     Future<void>.microtask(() => load(alsoLoadMySummary: true));
 
     return LeaderboardState(
       weekStartDate: lastCompletedWeek,
       monthDate: monthStart,
-      selectedGroupId: defaultGroupId,
     );
   }
 
@@ -136,6 +144,7 @@ class LeaderboardController extends Notifier<LeaderboardState> {
         repo.fetchWeeklyGroup(
           groupId: state.selectedGroupId,
           weekStartDate: state.weekStartDate,
+          metricType: state.metricType,
           full: effectiveFull,
           page: page,
           size: _pageSize,
@@ -143,6 +152,7 @@ class LeaderboardController extends Notifier<LeaderboardState> {
       (LeaderboardPeriod.weekly, LeaderboardScope.combined) =>
         repo.fetchWeeklyCombined(
           weekStartDate: state.weekStartDate,
+          metricType: state.metricType,
           full: effectiveFull,
           page: page,
           size: _pageSize,
@@ -151,6 +161,7 @@ class LeaderboardController extends Notifier<LeaderboardState> {
         repo.fetchMonthlyGroup(
           groupId: state.selectedGroupId,
           month: state.monthApiParam,
+          metricType: state.metricType,
           full: effectiveFull,
           page: page,
           size: _pageSize,
@@ -158,6 +169,7 @@ class LeaderboardController extends Notifier<LeaderboardState> {
       (LeaderboardPeriod.monthly, LeaderboardScope.combined) =>
         repo.fetchMonthlyCombined(
           month: state.monthApiParam,
+          metricType: state.metricType,
           full: effectiveFull,
           page: page,
           size: _pageSize,
@@ -180,8 +192,9 @@ class LeaderboardController extends Notifier<LeaderboardState> {
 
     MyLeaderboardSummary? nextSummary = state.mySummary;
     if (alsoLoadMySummary) {
-      final summaryResult =
-          await ref.read(leaderboardRepositoryProvider).fetchMyRankings();
+      final summaryResult = await ref
+          .read(leaderboardRepositoryProvider)
+          .fetchMyRankings(metricType: state.metricType);
       if (summaryResult is LeaderboardSuccess<MyLeaderboardSummary>) {
         nextSummary = summaryResult.value;
       }
@@ -250,6 +263,12 @@ class LeaderboardController extends Notifier<LeaderboardState> {
     return load();
   }
 
+  Future<void> setMetricType(LeaderboardMetricType metricType) {
+    if (state.metricType == metricType) return Future<void>.value();
+    state = state.copyWith(metricType: metricType);
+    return load(alsoLoadMySummary: true);
+  }
+
   Future<void> setGroup(String groupId) {
     if (state.selectedGroupId == groupId) return Future<void>.value();
     state = state.copyWith(selectedGroupId: groupId);
@@ -278,13 +297,14 @@ class LeaderboardController extends Notifier<LeaderboardState> {
   }
 
   Future<void> goNextPeriod() {
+    final nowUtc = ref.read(serverClockProvider).nowUtc();
     if (state.period == LeaderboardPeriod.weekly) {
-      if (!state.canGoNextWeek) return Future<void>.value();
+      if (!state.canGoNextWeekFrom(nowUtc)) return Future<void>.value();
       state = state.copyWith(
         weekStartDate: state.weekStartDate.add(const Duration(days: 7)),
       );
     } else {
-      if (!state.canGoNextMonth) return Future<void>.value();
+      if (!state.canGoNextMonthFrom(nowUtc)) return Future<void>.value();
       state = state.copyWith(
         monthDate: DateTime(state.monthDate.year, state.monthDate.month + 1, 1),
       );

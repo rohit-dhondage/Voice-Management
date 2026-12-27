@@ -1,226 +1,344 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sadhna_tracker/core/network/app_failure.dart';
 import 'package:sadhna_tracker/core/session/session_controller.dart';
+import 'package:sadhna_tracker/core/session/session_models.dart';
 import 'package:sadhna_tracker/core/theme/app_theme.dart';
-import 'package:sadhna_tracker/core/utils/date_time_utils.dart';
+import 'package:sadhna_tracker/core/utils/server_clock.dart';
 import 'package:sadhna_tracker/features/seva/data/mock_seva_repository.dart';
 import 'package:sadhna_tracker/features/seva/data/seva_dtos.dart';
 import 'package:sadhna_tracker/features/seva/data/seva_repository.dart';
 import 'package:sadhna_tracker/features/seva/domain/seva_models.dart';
+import 'package:sadhna_tracker/features/seva/presentation/seva_controller.dart';
+import 'package:sadhna_tracker/features/seva/presentation/seva_day_detail_screen.dart';
 import 'package:sadhna_tracker/features/seva/presentation/seva_home_screen.dart';
+import 'package:sadhna_tracker/main.dart';
 
 void main() {
-  group('MockSevaRepository rules', () {
-    late MockSevaRepository repo;
-
-    setUp(() {
-      repo = MockSevaRepository(simulatedDelay: Duration.zero);
-    });
-
-    test('create, update, and withdraw pending request succeed', () async {
-      final createdRes = await repo.createRequest(
-        SevaRequestCreateDto(
-          sevaId: 'seva-altar',
-          slotId: 'slot-morning',
-          requestedDate: AppDateTimeUtils.todayIstDate(),
-          remarks: 'Initial note',
-        ),
-      );
-      expect(createdRes, isA<SevaSuccess<SevaRequest>>());
-      final created = (createdRes as SevaSuccess<SevaRequest>).value;
-      expect(created.status, SevaRequestStatus.pending);
-      expect(created.sevaName, 'Altar Cleaning');
-
-      final updatedRes = await repo.updateRequest(
-        created.id,
-        const SevaRequestUpdateDto(
-          slotId: 'slot-evening',
-          remarks: 'Updated note',
-        ),
-      );
-      expect(updatedRes, isA<SevaSuccess<SevaRequest>>());
-      final updated = (updatedRes as SevaSuccess<SevaRequest>).value;
-      expect(updated.slotId, 'slot-evening');
-      expect(updated.remarks, 'Updated note');
-
-      final withdrawRes = await repo.withdrawRequest(created.id);
-      expect(withdrawRes, isA<SevaSuccess<void>>());
-
-      // Withdrawn request cannot be edited afterward.
-      final editAfterWithdraw = await repo.updateRequest(
-        created.id,
-        const SevaRequestUpdateDto(remarks: 'Should fail'),
-      );
-      expect(editAfterWithdraw, isA<SevaError<SevaRequest>>());
-      expect(
-        (editAfterWithdraw as SevaError<SevaRequest>).failure,
-        isA<ConflictFailure>(),
-      );
-    });
-
-    test('blocks editing and withdrawing non-pending request with 409', () async {
-      // Seeded req-2 has ALTERNATIVE_SEVA_ASSIGNED status.
-      final editRes = await repo.updateRequest(
-        'req-2',
-        const SevaRequestUpdateDto(remarks: 'Blocked edit'),
-      );
-      expect(editRes, isA<SevaError<SevaRequest>>());
-      expect((editRes as SevaError<SevaRequest>).failure, isA<ConflictFailure>());
-
-      final withdrawRes = await repo.withdrawRequest('req-2');
-      expect(withdrawRes, isA<SevaError<void>>());
-      expect((withdrawRes as SevaError<void>).failure, isA<ConflictFailure>());
-    });
-
-    test('change request enforces mandatory reason (400 field error)', () async {
-      final res = await repo.createChangeRequest(
-        'asg-1',
-        const SevaAssignmentChangeRequestCreateDto(reason: 'no'),
-      );
-      expect(res, isA<SevaError<SevaChangeRequest>>());
-      final failure = (res as SevaError<SevaChangeRequest>).failure;
-      expect(failure, isA<ValidationFailure>());
-      expect(failure.fieldErrors['reason'], isNotEmpty);
-
-      final okRes = await repo.createChangeRequest(
-        'asg-1',
-        const SevaAssignmentChangeRequestCreateDto(
-          requestedSlotId: 'slot-evening',
-          reason: 'Morning exam conflict',
-        ),
-      );
-      expect(okRes, isA<SevaSuccess<SevaChangeRequest>>());
-    });
-
-    test('completion report sets AWAITING_VERIFICATION / LATE_AWAITING_VERIFICATION',
+  group('Seva v2 models & MockSevaRepository', () {
+    test('has all 9 SevaAssignmentDataStatus values and 10 catalogue items',
         () async {
-      // asg-1 is assigned today -> AWAITING_VERIFICATION
-      final onTimeRes = await repo.reportCompletion(
-        'asg-1',
-        const SevaCompletionReportRequestDto(
-          completed: true,
-          remarks: 'Finished on time',
-        ),
-      );
-      expect(onTimeRes, isA<SevaSuccess<SevaCompletion>>());
+      expect(SevaAssignmentDataStatus.values.length, 9);
       expect(
-        (onTimeRes as SevaSuccess<SevaCompletion>).value.verificationStatus,
-        SevaVerificationStatus.awaitingVerification,
+        SevaAssignmentDataStatus.values.map((s) => s.apiValue).toSet(),
+        <String>{
+          'ASSIGNED',
+          'NOT_REPORTED',
+          'AWAITING_VERIFICATION',
+          'VERIFIED',
+          'REJECTED',
+          'LATE_AWAITING_VERIFICATION',
+          'LATE_VERIFIED',
+          'LATE_REJECTED',
+          'RELEASED',
+        },
       );
 
-      // asg-3 is assigned in previous week -> LATE_AWAITING_VERIFICATION
-      final lateRes = await repo.reportCompletion(
+      final repo = MockSevaRepository(
+        simulatedDelay: Duration.zero,
+        clock: () => DateTime.utc(2026, 12, 23, 6, 0),
+      );
+      final cat =
+          (await repo.fetchCatalogue() as SevaSuccess<List<SevaCatalogueItem>>)
+              .value;
+      expect(cat.length, 10);
+      expect(
+        cat
+            .firstWhere((c) => c.id == 'seva-morning-offering')
+            .offeringWindow
+            ?.startTimeIst,
+        '05:00',
+      );
+    });
+
+    test('supports completion reporting and resubmission after rejection',
+        () async {
+      final repo = MockSevaRepository(
+        simulatedDelay: Duration.zero,
+        clock: () => DateTime.utc(2026, 12, 23, 6, 0),
+      );
+
+      // asg-1 is ASSIGNED (current week) -> AWAITING_VERIFICATION
+      final r1 = (await repo.reportCompletion(
+        'asg-1',
+        const SevaCompletionReportRequestDto(completed: true, remarks: 'Done'),
+      ) as SevaSuccess<SevaCompletion>)
+          .value;
+      expect(r1.verificationStatus, SevaVerificationStatus.awaitingVerification);
+
+      // asg-3 is REJECTED (previous week, locked) -> LATE_AWAITING_VERIFICATION
+      final r2 = (await repo.reportCompletion(
         'asg-3',
         const SevaCompletionReportRequestDto(
           completed: true,
-          remarks: 'Resubmitting late',
+          remarks: 'Resubmitted after confirming with kitchen team',
         ),
-      );
-      expect(lateRes, isA<SevaSuccess<SevaCompletion>>());
+      ) as SevaSuccess<SevaCompletion>)
+          .value;
       expect(
-        (lateRes as SevaSuccess<SevaCompletion>).value.verificationStatus,
+        r2.verificationStatus,
         SevaVerificationStatus.lateAwaitingVerification,
       );
     });
   });
 
-  group('SevaHomeScreen widget checks', () {
+  group('Seva v2 UI & eligibility states', () {
     testWidgets(
-      'switches My Sevas, Requests, Roster on 320 dp with zero overflow',
-      (tester) async {
-        tester.view.physicalSize = const Size(320, 740);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
+        'renders My Sevas, Catalogue, Roster calendar cleanly on 320 dp @ 2.0x',
+        (tester) async {
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
 
+      final clock = ServerClock.calibratedTo(DateTime.utc(2026, 12, 23, 6, 0));
+
+      final container = ProviderContainer(
+        overrides: [
+          sevaRepositoryProvider.overrideWithValue(
+            MockSevaRepository(
+              simulatedDelay: Duration.zero,
+              clock: clock.nowUtc,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(serverClockProvider.notifier).setForTest(clock);
+      container.read(sessionControllerProvider.notifier).useMockDevotee();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: const MediaQuery(
+              data: MediaQueryData(
+                size: Size(320, 740),
+                textScaler: TextScaler.linear(2.0),
+              ),
+              child: Scaffold(body: SevaHomeScreen()),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Morning Offering'), findsOneWidget);
+      expect(find.text('Released'), findsOneWidget);
+
+      final catChip = find.widgetWithText(ChoiceChip, 'Catalogue');
+      await tester.ensureVisible(catChip);
+      await tester.tap(catChip);
+      await tester.pumpAndSettle();
+      expect(find.text('Seva Catalogue'), findsOneWidget);
+      expect(find.text('Max 2/wk'), findsWidgets);
+
+      final rosterChip = find.widgetWithText(ChoiceChip, 'Roster');
+      await tester.ensureVisible(rosterChip);
+      await tester.tap(rosterChip);
+      await tester.pumpAndSettle();
+      expect(find.text('December 2026'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'assignment detail displays inclusive IST offering window from catalogue API',
+        (tester) async {
+      final clock = ServerClock.calibratedTo(DateTime.utc(2026, 12, 23, 6, 0));
+      final container = ProviderContainer(
+        overrides: [
+          sevaRepositoryProvider.overrideWithValue(
+            MockSevaRepository(
+              simulatedDelay: Duration.zero,
+              clock: clock.nowUtc,
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(serverClockProvider.notifier).setForTest(clock);
+      container.read(sessionControllerProvider.notifier).useMockDevotee();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const SadhnaTrackerApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Seva'));
+      await tester.pumpAndSettle();
+
+      final morningOffering = find.text('Morning Offering');
+      await tester.ensureVisible(morningOffering);
+      await tester.pumpAndSettle();
+      await tester.tap(morningOffering);
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('05:00 – 10:00 IST (inclusive)'), findsOneWidget);
+      expect(find.textContaining('TODO: Window boundary inclusivity'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'shows blocked banners for IM, On Break, Temporarily Inactive, and Non-resident',
+        (tester) async {
+      Future<void> verifyBanner(SessionUser user, String expectedText) async {
+        final clock =
+            ServerClock.calibratedTo(DateTime.utc(2026, 12, 23, 6, 0));
         final container = ProviderContainer(
           overrides: [
             sevaRepositoryProvider.overrideWithValue(
-              MockSevaRepository(simulatedDelay: Duration.zero),
-            ),
-          ],
-        );
-        addTearDown(container.dispose);
-        container.read(sessionControllerProvider.notifier).useMockDevotee();
-
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: const MediaQuery(
-                data: MediaQueryData(
-                  size: Size(320, 740),
-                  textScaler: TextScaler.linear(2.0),
-                ),
-                child: Scaffold(body: SevaHomeScreen()),
+              MockSevaRepository(
+                simulatedDelay: Duration.zero,
+                clock: clock.nowUtc,
               ),
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        // My Sevas section shows assigned Sevas and offering window note.
-        expect(find.text('Assigned Sevas'), findsOneWidget);
-        expect(find.text('Morning Offering'), findsOneWidget);
-        expect(find.textContaining('5:00 AM – 10:00 AM IST'), findsOneWidget);
-        expect(find.text('Completion History'), findsOneWidget);
-
-        // Requests section shows ALTERNATIVE_SEVA_ASSIGNED & New Seva Request.
-        await tester.tap(find.text('Requests'));
-        await tester.pumpAndSettle();
-        expect(find.text('My Seva Requests'), findsOneWidget);
-        expect(find.text('New Seva Request'), findsOneWidget);
-        expect(find.text('Alternative Assigned'), findsOneWidget);
-
-        // Roster section shows Monday–Sunday range and seeded roster devotees.
-        await tester.tap(find.text('Roster'));
-        await tester.pumpAndSettle();
-        expect(find.text('Monday – Sunday (IST)'), findsOneWidget);
-        expect(find.text('Dhruv Pr'), findsOneWidget);
-
-        expect(tester.takeException(), isNull);
-      },
-    );
-
-    testWidgets(
-      'active IM sees Seva Exempt banner and cannot create new Seva requests',
-      (tester) async {
-        tester.view.physicalSize = const Size(360, 800);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.reset);
-
-        final container = ProviderContainer(
-          overrides: [
-            sevaRepositoryProvider.overrideWithValue(
-              MockSevaRepository(simulatedDelay: Duration.zero),
-            ),
           ],
         );
         addTearDown(container.dispose);
-        container.read(sessionControllerProvider.notifier).useMockIm();
+        container.read(serverClockProvider.notifier).setForTest(clock);
+        container.read(sessionControllerProvider.notifier).completeSignIn(
+              user: user,
+              accessToken: 't',
+              refreshToken: 'r',
+            );
 
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
-            child: MaterialApp(
-              theme: AppTheme.light,
-              home: const Scaffold(body: SevaHomeScreen()),
-            ),
+            child: const SadhnaTrackerApp(),
           ),
         );
         await tester.pumpAndSettle();
-
-        expect(find.text('Seva Exempt (Active IM)'), findsOneWidget);
-        expect(find.text('Report Completion'), findsNothing);
-
-        await tester.tap(find.text('Requests'));
+        await tester.tap(find.text('Seva'));
         await tester.pumpAndSettle();
-        expect(find.text('New Seva Request'), findsNothing);
 
-        expect(tester.takeException(), isNull);
-      },
-    );
+        expect(find.text(expectedText), findsOneWidget);
+      }
+
+      await verifyBanner(
+        const SessionUser(
+          id: 'im-1',
+          uniqueId: 'GGD-00007',
+          fullName: 'IM',
+          role: UserRole.devotee,
+          isIm: true,
+          accountStatus: AccountStatus.active,
+          residenceStatus: ResidenceStatus.activeResident,
+          centreName: 'GGD VOICE',
+          groupName: 'Bhima',
+        ),
+        'Seva Exempt (Active IM)',
+      );
+      await verifyBanner(
+        const SessionUser(
+          id: 'brk-1',
+          uniqueId: 'GGD-00013',
+          fullName: 'Break User',
+          role: UserRole.devotee,
+          onBreak: true,
+          accountStatus: AccountStatus.active,
+          residenceStatus: ResidenceStatus.activeResident,
+          centreName: 'GGD VOICE',
+          groupName: 'Arjuna',
+        ),
+        'Seva Paused (On Break)',
+      );
+      await verifyBanner(
+        const SessionUser(
+          id: 'tmp-1',
+          uniqueId: 'GGD-00014',
+          fullName: 'Inactive User',
+          role: UserRole.devotee,
+          accountStatus: AccountStatus.active,
+          residenceStatus: ResidenceStatus.temporarilyInactive,
+          centreName: 'GGD VOICE',
+          groupName: 'Arjuna',
+        ),
+        'Seva Paused (Temporarily Inactive)',
+      );
+      await verifyBanner(
+        const SessionUser(
+          id: 'nr-1',
+          uniqueId: 'GGD-00015',
+          fullName: 'Non Resident',
+          role: UserRole.devotee,
+          accountStatus: AccountStatus.active,
+          residenceStatus: ResidenceStatus.nonResident,
+          centreName: 'GGD VOICE',
+          groupName: 'Arjuna',
+        ),
+        'Non-resident Account',
+      );
+    });
+
+    testWidgets(
+        'SevaDayDetailPane displays server vacantCount verbatim (no client math)',
+        (tester) async {
+      final date = DateTime(2026, 12, 21);
+      final fakeRoster = WeeklySevaRosterData(
+        weekStartDate: date,
+        weekEndDate: date.add(const Duration(days: 6)),
+        cells: <WeeklySevaRosterCell>[
+          WeeklySevaRosterCell(
+            sevaId: 's1',
+            sevaName: 'Prasadam Hall Area',
+            date: date,
+            capacity: 5,
+            // Intentionally 2 instead of capacity(5) - assignments(1) = 4
+            // to prove client renders the server-returned vacantCount directly.
+            vacantCount: 2,
+            assignments: <SevaAssignmentData>[
+              SevaAssignmentData(
+                id: 'a1',
+                devoteeId: 'u1',
+                devoteeName: 'Dhruv Pr',
+                sevaId: 's1',
+                sevaName: 'Prasadam Hall Area',
+                assignmentDate: date,
+                status: SevaAssignmentDataStatus.assigned,
+              ),
+            ],
+          ),
+        ],
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          sevaControllerProvider.overrideWith(() => _FixedRosterController(fakeRoster)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            home: Scaffold(body: SevaDayDetailPane(date: date)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 open slots'), findsOneWidget);
+      expect(find.text('2 open'), findsOneWidget);
+      expect(find.text('Open'), findsNWidgets(2));
+    });
   });
+}
+
+class _FixedRosterController extends SevaController {
+  _FixedRosterController(this._roster);
+
+  final WeeklySevaRosterData _roster;
+
+  @override
+  SevaState build() => SevaState(
+        weekStartDate: _roster.weekStartDate,
+        roster: _roster,
+        isLoading: false,
+      );
 }

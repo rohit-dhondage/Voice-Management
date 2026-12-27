@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_env.dart';
+import '../../../core/network/dio_client.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/profile_models.dart';
+import 'dio_profile_repository.dart';
 import 'mock_profile_repository.dart';
 import 'profile_dtos.dart';
 
@@ -31,6 +34,11 @@ abstract interface class ProfileRepository {
     MobileChangeVerifyRequestDto request,
   );
 
+  /// `PUT /users/me/notification-settings`
+  Future<ProfileResult<bool>> updateNotificationSettings({
+    required bool dailySadhanaReminderEnabled,
+  });
+
   /// `GET /preachers/available`
   Future<ProfileResult<List<ProfileCounsellorSummary>>>
       fetchAvailableCounsellors({String? centreId});
@@ -58,8 +66,14 @@ abstract interface class ProfileRepository {
 
   /// `GET /users/me/centre-history` (`x-proposed: true`)
   Future<ProfileResult<List<AuditHistoryItem>>> fetchMyCentreHistory();
+
+  /// `DELETE /users/me` (`202 Accepted`, v0.5.0 account deletion request)
+  Future<ProfileResult<void>> requestAccountDeletion();
 }
 
 final profileRepositoryProvider = Provider<ProfileRepository>((ref) {
-  return MockProfileRepository();
+  if (AppEnv.useMock) {
+    return MockProfileRepository();
+  }
+  return DioProfileRepository(ref.watch(dioProvider));
 });

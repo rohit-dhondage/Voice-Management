@@ -11,9 +11,13 @@ import 'package:sadhna_tracker/main.dart';
 
 void main() {
   group('MockSadhanaRepository business rules', () {
-    test('blocks editing a permanently locked week with 409 conflict',
+    test('blocks editing AND creating new entries in a locked week with 409',
         () async {
-      final repo = MockSadhanaRepository(simulatedDelay: Duration.zero);
+      DateTime fixedClock() => DateTime.utc(2026, 12, 23, 6, 0); // Wed IST
+      final repo = MockSadhanaRepository(
+        simulatedDelay: Duration.zero,
+        clock: fixedClock,
+      );
       final prevWeekStart = AppDateTimeUtils.weekStartMonday(
         AppDateTimeUtils.todayIstDate(),
       ).subtract(const Duration(days: 7));
@@ -22,6 +26,7 @@ void main() {
       final prevWeek = (prevWeekRes as SadhanaSuccess<SadhanaWeek>).value;
       expect(prevWeek.locked, isTrue);
 
+      // Editing existing locked entry fails with 409 WEEK_LOCKED.
       final lockedEntry = prevWeek.entries.first;
       final editRes = await repo.correctEntry(
         lockedEntry.id,
@@ -33,7 +38,26 @@ void main() {
         ),
       );
       expect(editRes, isA<SadhanaError<SadhanaEntry>>());
-      expect((editRes as SadhanaError<SadhanaEntry>).failure.code, 'WEEK_LOCKED');
+      expect(
+        (editRes as SadhanaError<SadhanaEntry>).failure.code,
+        'WEEK_LOCKED',
+      );
+
+      // Use an intentionally unseeded day inside a locked week (2 weeks ago, day 5).
+      final unseededLockedDay = prevWeekStart.subtract(const Duration(days: 2));
+      final createRes = await repo.createEntry(
+        SadhanaEntryCreateRequestDto(
+          entryDate: unseededLockedDay,
+          activities: const <SadhanaActivityInputDto>[
+            SadhanaActivityInputDto(activityId: 'act-day-rest', value: 20),
+          ],
+        ),
+      );
+      expect(createRes, isA<SadhanaError<SadhanaEntry>>());
+      expect(
+        (createRes as SadhanaError<SadhanaEntry>).failure.code,
+        'WEEK_LOCKED',
+      );
     });
 
     test('preserves original createdAt and logs audit history on correction',
@@ -76,7 +100,10 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           sadhanaRepositoryProvider.overrideWithValue(
-            MockSadhanaRepository(simulatedDelay: Duration.zero),
+            MockSadhanaRepository(
+              simulatedDelay: Duration.zero,
+              clock: () => DateTime.utc(2026, 12, 23, 6, 0),
+            ),
           ),
         ],
       );
@@ -91,8 +118,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Current Week Score'), findsOneWidget);
-      expect(find.text('Monthly Average'), findsOneWidget);
+      expect(find.text('CURRENT WEEK SCORE'), findsOneWidget);
+      expect(find.text('MONTHLY AVERAGE'), findsOneWidget);
       expect(find.text('Monday – Sunday'), findsOneWidget);
 
       // Go to previous week (permanently locked).

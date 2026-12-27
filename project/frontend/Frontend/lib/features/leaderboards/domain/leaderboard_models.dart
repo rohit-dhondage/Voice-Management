@@ -1,7 +1,7 @@
 import '../../../core/network/api_response.dart';
 import '../../../core/network/app_failure.dart';
 
-/// Exact enum from `LeaderboardData.rankingType` in `openapi.yaml` (v0.2.0).
+/// Exact enum from `LeaderboardData.rankingType` in `openapi.yaml` (v0.4.0).
 enum RankingType {
   weeklyGroup('WEEKLY_GROUP'),
   weeklyCombined('WEEKLY_COMBINED'),
@@ -16,6 +16,24 @@ enum RankingType {
     return RankingType.values.firstWhere(
       (r) => r.apiValue == value,
       orElse: () => RankingType.weeklyGroup,
+    );
+  }
+}
+
+/// Exact enum for `metricType` query parameter in `openapi.yaml` (v0.4.0).
+enum LeaderboardMetricType {
+  percentage('PERCENTAGE', 'Percentage'),
+  consistency('CONSISTENCY', 'Consistency');
+
+  const LeaderboardMetricType(this.apiValue, this.label);
+
+  final String apiValue;
+  final String label;
+
+  static LeaderboardMetricType fromApi(String value) {
+    return LeaderboardMetricType.values.firstWhere(
+      (m) => m.apiValue == value,
+      orElse: () => LeaderboardMetricType.percentage,
     );
   }
 }
@@ -38,7 +56,7 @@ enum LeaderboardPeriod {
   final String label;
 }
 
-/// Exact fields allowed on leaderboards (SRS 6 privacy + SRS 10.4 + OpenAPI v0.2.0).
+/// Exact fields allowed on leaderboards (SRS 6 privacy + SRS 10.4 + OpenAPI v0.4.0).
 class LeaderboardEntry {
   const LeaderboardEntry({
     required this.rank,
@@ -87,16 +105,6 @@ class MyLeaderboardSummary {
   final LeaderboardEntry? weeklyCombinedRank;
   final LeaderboardEntry? monthlyGroupRank;
   final LeaderboardEntry? monthlyCombinedRank;
-}
-
-class LeaderboardGroupOption {
-  const LeaderboardGroupOption({
-    required this.id,
-    required this.name,
-  });
-
-  final String id;
-  final String name;
 }
 
 sealed class LeaderboardResult<T> {

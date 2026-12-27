@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_env.dart';
+import '../../../core/network/dio_client.dart';
 import '../../../core/session/session_models.dart';
 import '../domain/auth_models.dart';
 import 'auth_dtos.dart';
+import 'dio_auth_repository.dart';
 import 'mock_auth_repository.dart';
 
 /// Repository contract matching the Auth module in `openapi.yaml` (v0.2.0).
@@ -32,7 +35,10 @@ abstract interface class AuthRepository {
   });
 }
 
-/// Active [AuthRepository] provider (swappable in tests or production).
+/// Active [AuthRepository] provider switched by `USE_MOCK`.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return MockAuthRepository();
+  if (AppEnv.useMock) {
+    return MockAuthRepository();
+  }
+  return DioAuthRepository(ref.watch(dioProvider));
 });

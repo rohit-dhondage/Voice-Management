@@ -6,7 +6,7 @@ import '../constants/app_tokens.dart';
 import 'app_colors.dart';
 import 'app_text_theme.dart';
 
-/// Builds the shared Material 3 light and dark [ThemeData].
+/// Builds the shared Material 3 dark-first and light [ThemeData].
 abstract final class AppTheme {
   static ThemeData get light => _buildTheme(
         colorScheme: const ColorScheme.light(
@@ -38,6 +38,7 @@ abstract final class AppTheme {
           surfaceContainerHighest: AppPalette.lightSurfaceContainerHighest,
         ),
         semanticColors: AppSemanticColors.light,
+        accentColors: AppAccentColors.light,
       );
 
   static ThemeData get dark => _buildTheme(
@@ -70,49 +71,56 @@ abstract final class AppTheme {
           surfaceContainerHighest: AppPalette.darkSurfaceContainerHighest,
         ),
         semanticColors: AppSemanticColors.dark,
+        accentColors: AppAccentColors.dark,
       );
 
   static ThemeData _buildTheme({
     required ColorScheme colorScheme,
     required AppSemanticColors semanticColors,
+    required AppAccentColors accentColors,
   }) {
     final textTheme = AppTextTheme.build(
       onSurface: colorScheme.onSurface,
       onSurfaceVariant: colorScheme.onSurfaceVariant,
     );
 
-    final inputBorderRadius = BorderRadius.circular(AppRadius.md);
-    final buttonShape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.md),
+    final isDark = colorScheme.brightness == Brightness.dark;
+    final inputBorderRadius = BorderRadius.circular(AppRadius.cardSm);
+    final pillShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.full),
     );
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: AppTextTheme.primaryFontFamily,
       colorScheme: colorScheme,
       textTheme: textTheme,
       scaffoldBackgroundColor: semanticColors.background,
-      extensions: <ThemeExtension<dynamic>>[semanticColors],
+      extensions: <ThemeExtension<dynamic>>[semanticColors, accentColors],
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: AppElevation.none,
-        scrolledUnderElevation: AppElevation.low,
-        backgroundColor: colorScheme.surface,
+        scrolledUnderElevation: AppElevation.none,
+        backgroundColor: semanticColors.background,
         foregroundColor: colorScheme.onSurface,
-        titleTextStyle: textTheme.titleLarge,
+        titleTextStyle: textTheme.headlineSmall,
       ),
       cardTheme: CardThemeData(
         elevation: AppElevation.none,
         color: colorScheme.surface,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          side: BorderSide(color: colorScheme.outlineVariant),
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(
+            color: colorScheme.outlineVariant,
+            width: AppBorder.hairline,
+          ),
         ),
       ),
       dividerTheme: DividerThemeData(
         color: colorScheme.outlineVariant,
         space: 1,
-        thickness: 1,
+        thickness: AppBorder.hairline,
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
@@ -124,7 +132,9 @@ abstract final class AppTheme {
             horizontal: AppSpacing.lg,
             vertical: AppSpacing.sm,
           ),
-          shape: buttonShape,
+          backgroundColor: colorScheme.primary,
+          foregroundColor: colorScheme.onPrimary,
+          shape: pillShape,
           textStyle: textTheme.labelLarge,
         ),
       ),
@@ -138,8 +148,13 @@ abstract final class AppTheme {
             horizontal: AppSpacing.lg,
             vertical: AppSpacing.sm,
           ),
-          shape: buttonShape,
-          side: BorderSide(color: colorScheme.outline),
+          shape: pillShape,
+          side: BorderSide(
+            color: colorScheme.outlineVariant,
+            width: AppBorder.hairline,
+          ),
+          backgroundColor: colorScheme.surfaceContainerHigh,
+          foregroundColor: colorScheme.onSurface,
           textStyle: textTheme.labelLarge,
         ),
       ),
@@ -153,7 +168,7 @@ abstract final class AppTheme {
             horizontal: AppSpacing.md,
             vertical: AppSpacing.sm,
           ),
-          shape: buttonShape,
+          shape: pillShape,
           textStyle: textTheme.labelLarge,
         ),
       ),
@@ -163,26 +178,50 @@ abstract final class AppTheme {
             AppTouchTargets.minSize,
             AppTouchTargets.minSize,
           ),
+          backgroundColor: colorScheme.onSurface.withValues(
+            alpha: isDark ? 0.08 : 0.05,
+          ),
+          shape: const CircleBorder(),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        side: BorderSide(
+          color: colorScheme.outlineVariant,
+          width: AppBorder.hairline,
+        ),
+        backgroundColor: colorScheme.surfaceContainerHigh,
+        selectedColor: colorScheme.primaryContainer,
+        labelStyle: textTheme.labelMedium,
+        secondaryLabelStyle: textTheme.labelMedium?.copyWith(
+          color: colorScheme.onPrimaryContainer,
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.sm,
+          vertical: AppSpacing.xxs,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: colorScheme.surface,
+        fillColor: colorScheme.surfaceContainerHigh,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.md,
           vertical: AppSpacing.sm,
         ),
         border: OutlineInputBorder(
           borderRadius: inputBorderRadius,
-          borderSide: BorderSide(color: colorScheme.outline),
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: inputBorderRadius,
-          borderSide: BorderSide(color: colorScheme.outline),
+          borderSide: BorderSide(color: colorScheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: inputBorderRadius,
-          borderSide: BorderSide(color: colorScheme.primary, width: 2),
+          borderSide: BorderSide(
+            color: colorScheme.primary,
+            width: AppBorder.focused,
+          ),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: inputBorderRadius,
@@ -190,7 +229,10 @@ abstract final class AppTheme {
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: inputBorderRadius,
-          borderSide: BorderSide(color: colorScheme.error, width: 2),
+          borderSide: BorderSide(
+            color: colorScheme.error,
+            width: AppBorder.focused,
+          ),
         ),
         disabledBorder: OutlineInputBorder(
           borderRadius: inputBorderRadius,
@@ -211,7 +253,7 @@ abstract final class AppTheme {
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.cardSm),
         ),
         contentTextStyle: textTheme.bodyMedium?.copyWith(
           color: colorScheme.onInverseSurface,
@@ -220,8 +262,10 @@ abstract final class AppTheme {
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: colorScheme.surface,
+        elevation: AppElevation.none,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: BorderRadius.circular(AppRadius.cardLg),
+          side: BorderSide(color: colorScheme.outlineVariant),
         ),
         titleTextStyle: textTheme.titleLarge,
         contentTextStyle: textTheme.bodyMedium?.copyWith(
@@ -230,10 +274,11 @@ abstract final class AppTheme {
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colorScheme.surface,
+        elevation: AppElevation.none,
         showDragHandle: true,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl),
+            top: Radius.circular(AppRadius.cardLg),
           ),
         ),
       ),
@@ -250,12 +295,11 @@ abstract final class AppTheme {
         }),
       ),
       navigationRailTheme: NavigationRailThemeData(
-        backgroundColor: colorScheme.surface,
+        backgroundColor: semanticColors.background,
         indicatorColor: colorScheme.primaryContainer,
         selectedIconTheme: IconThemeData(color: colorScheme.onPrimaryContainer),
         unselectedIconTheme: IconThemeData(color: colorScheme.onSurfaceVariant),
       ),
-      // Platform-adaptive back transitions & scroll feel handled by Material 3.
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: <TargetPlatform, PageTransitionsBuilder>{
           TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
@@ -275,4 +319,9 @@ extension AppThemeContextX on BuildContext {
       (Theme.of(this).brightness == Brightness.dark
           ? AppSemanticColors.dark
           : AppSemanticColors.light);
+  AppAccentColors get accentColors =>
+      Theme.of(this).extension<AppAccentColors>() ??
+      (Theme.of(this).brightness == Brightness.dark
+          ? AppAccentColors.dark
+          : AppAccentColors.light);
 }

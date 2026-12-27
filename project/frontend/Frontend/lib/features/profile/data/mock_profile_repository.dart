@@ -128,6 +128,9 @@ class MockProfileRepository implements ProfileRepository {
       email: _profile.email,
       mobileNumber: _profile.mobileNumber,
       role: user.role,
+      isIm: user.isIm,
+      onBreak: user.onBreak,
+      dailySadhanaReminderEnabled: user.dailySadhanaReminderEnabled,
       centre: _centres
               .where((c) => c.name == user.centreName)
               .firstOrNull ??
@@ -515,6 +518,17 @@ class MockProfileRepository implements ProfileRepository {
   }
 
   @override
+  Future<ProfileResult<bool>> updateNotificationSettings({
+    required bool dailySadhanaReminderEnabled,
+  }) async {
+    await _delay();
+    _profile = _profile.copyWith(
+      dailySadhanaReminderEnabled: dailySadhanaReminderEnabled,
+    );
+    return ProfileSuccess<bool>(dailySadhanaReminderEnabled);
+  }
+
+  @override
   Future<ProfileResult<List<CentreTransferRequest>>>
       fetchMyCentreTransferRequests() async {
     await _delay();
@@ -529,5 +543,11 @@ class MockProfileRepository implements ProfileRepository {
     return ProfileSuccess<List<AuditHistoryItem>>(
       List<AuditHistoryItem>.unmodifiable(_centreHistory),
     );
+  }
+
+  @override
+  Future<ProfileResult<void>> requestAccountDeletion() async {
+    await _delay();
+    return const ProfileSuccess<void>(null);
   }
 }

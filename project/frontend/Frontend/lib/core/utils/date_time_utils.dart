@@ -154,28 +154,27 @@ abstract final class AppDateTimeUtils {
     return '${_friendlyDateFormat.format(start)} – ${_friendlyDateFormat.format(end)}';
   }
 
-  /// Returns the UTC instant when a Sadhana week permanently locks:
-  /// **Monday 11:59 PM IST** immediately following that week's Sunday.
-  ///
-  /// TODO: Confirm exact second-level boundary (`23:59:00` vs `23:59:59`) with
-  /// backend before production release.
+  /// Returns the exclusive UTC instant when a Sadhana week permanently locks:
+  /// **Tuesday 00:00:00 IST (exclusive)** immediately following that week's
+  /// Sunday (`Monday 11:59:59 PM IST` is the last editable second).
   static DateTime sadhanaLockDeadlineUtc(DateTime weekStartDate) {
     final start = weekStartMonday(weekStartDate);
-    final lockDay = start.add(const Duration(days: 7));
+    final lockDay = start.add(const Duration(days: 8));
     return istComponentsToUtc(
       year: lockDay.year,
       month: lockDay.month,
       day: lockDay.day,
-      hour: 23,
-      minute: 59,
+      hour: 0,
+      minute: 0,
+      second: 0,
     );
   }
 
-  /// Checks whether [nowUtc] is strictly past the Sadhana lock deadline for the
-  /// week starting at [weekStartDate]. UI uses this for display only — the
-  /// backend remains authoritative.
+  /// Checks whether [nowUtc] is at or past the exclusive Sadhana lock deadline
+  /// (**Tuesday 00:00:00 IST**) for the week containing [weekStartDate].
+  /// UI uses this for display only — the backend remains authoritative.
   static bool isPastSadhanaLock(DateTime nowUtc, DateTime weekStartDate) {
-    return nowUtc.toUtc().isAfter(sadhanaLockDeadlineUtc(weekStartDate));
+    return !nowUtc.toUtc().isBefore(sadhanaLockDeadlineUtc(weekStartDate));
   }
 
   /// Returns a concise remaining-time label until [deadlineUtc] (IST-based).
