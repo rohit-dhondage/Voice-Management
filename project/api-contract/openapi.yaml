@@ -4523,20 +4523,17 @@ components:
       required:
         - weekStartDate
         - weekEndDate
-        - status
+        - open
         - opensAtUtc
-        - locksAtUtc
       properties:
         weekStartDate:
           $ref: '#/components/schemas/Date'
         weekEndDate:
           $ref: '#/components/schemas/Date'
-        status:
-          type: string
-          enum: [UPCOMING, REQUESTS_OPEN, ONGOING, LOCKED]
+        open:
+          type: boolean
+          example: true
         opensAtUtc:
-          $ref: '#/components/schemas/DateTime'
-        locksAtUtc:
           $ref: '#/components/schemas/DateTime'
 
     SevaAvailabilityItem:
@@ -4544,83 +4541,85 @@ components:
       required:
         - sevaId
         - sevaName
-        - date
-        - capacity
-        - assignedDevoteeNames
-        - vacantCount
-        - heldByMe
-        - bookable
+        - capacityPerDay
+        - bookedCount
+        - remainingSpots
+        - availableToBook
+        - bookedByMe
+        - frequencyLimitReached
+        - custom
       properties:
         sevaId:
           $ref: '#/components/schemas/Uuid'
         sevaName:
           type: string
-          example: Prasadam Hall Area
-        date:
-          $ref: '#/components/schemas/Date'
-        capacity:
-          type: integer
-          example: 2
-        assignedDevoteeNames:
-          type: array
-          items:
-            type: string
-        vacantCount:
-          type: integer
-          example: 1
-        heldByMe:
-          type: boolean
-          example: false
-        bookable:
-          type: boolean
-          example: true
-        notBookableReasonCode:
+          example: Prasadam Area Cleaning
+        description:
           type: string
           nullable: true
-          enum: [FULL, FREQUENCY_LIMIT_REACHED, ALREADY_BOOKED_BY_YOU, DATE_PASSED, WEEK_NOT_OPEN, ON_BREAK]
+        capacityPerDay:
+          type: integer
+          example: 2
+        bookedCount:
+          type: integer
+          example: 1
+        remainingSpots:
+          type: integer
+          example: 1
+        availableToBook:
+          type: boolean
+          example: true
+        bookedByMe:
+          type: boolean
+          example: false
+        frequencyLimitReached:
+          type: boolean
+          example: false
+        custom:
+          type: boolean
+          example: false
 
     SevaBookingCreateRequest:
       type: object
       required:
         - sevaId
-        - date
+        - sevaDate
       properties:
         sevaId:
           $ref: '#/components/schemas/Uuid'
-        date:
+        sevaDate:
           $ref: '#/components/schemas/Date'
 
     SevaWeeklyProgressData:
       type: object
       required:
         - weekStartDate
-        - requiredCount
-        - bookedCount
-        - awaitingVerificationCount
-        - verifiedCount
-        - remainingCount
-        - minimumPaused
+        - weekEndDate
+        - minimumRequired
+        - completedOrReportedCount
+        - breakDaysInWeek
+        - minimumSkippedDueToBreak
+        - remainingRequired
       properties:
         weekStartDate:
           $ref: '#/components/schemas/Date'
-        requiredCount:
-          type: integer
-          example: 4
-        bookedCount:
+        weekEndDate:
+          $ref: '#/components/schemas/Date'
+        minimumRequired:
           type: integer
           example: 3
-        awaitingVerificationCount:
+        completedOrReportedCount:
           type: integer
           example: 1
-        verifiedCount:
+        breakDaysInWeek:
           type: integer
-          example: 2
-        remainingCount:
-          type: integer
-          example: 1
-        minimumPaused:
+          example: 0
+        minimumSkippedDueToBreak:
           type: boolean
           example: false
+        remainingRequired:
+          type: integer
+          example: 2
 
     SevaAssignmentData:
       type: object
@@ -4691,39 +4690,41 @@ components:
       required:
         - weekStartDate
         - weekEndDate
-        - cells
+        - assignments
       properties:
         weekStartDate:
           $ref: '#/components/schemas/Date'
         weekEndDate:
           $ref: '#/components/schemas/Date'
-        cells:
+        assignments:
           type: array
           items:
-            $ref: '#/components/schemas/WeeklySevaRosterCell'
+            $ref: '#/components/schemas/SevaAssignmentData'
 
     SevaReplacementRequestCreate:
       type: object
       required:
-        - recipientIds
+        - targetUserId
       properties:
-        recipientIds:
-          type: array
-          minItems: 1
-          items:
-            $ref: '#/components/schemas/Uuid'
+        targetUserId:
+          $ref: '#/components/schemas/Uuid'
+        reason:
+          type: string
+          maxLength: 500
+          nullable: true
 
     SevaReplacementRequestData:
       type: object
       required:
         - id
         - assignmentId
+        - sevaId
         - sevaName
-        - assignmentDate
-        - senderId
-        - senderName
-        - recipientId
-        - recipientName
+        - sevaDate
+        - requesterId
+        - requesterName
+        - targetUserId
+        - targetUserName
         - status
         - createdAt
       properties:
@@ -4731,21 +4732,32 @@ components:
           $ref: '#/components/schemas/Uuid'
         assignmentId:
           $ref: '#/components/schemas/Uuid'
+        sevaId:
+          $ref: '#/components/schemas/Uuid'
         sevaName:
           type: string
-        assignmentDate:
+        sevaDate:
           $ref: '#/components/schemas/Date'
-        senderId:
+        requesterId:
           $ref: '#/components/schemas/Uuid'
-        senderName:
+        requesterName:
           type: string
-        recipientId:
+        targetUserId:
           $ref: '#/components/schemas/Uuid'
-        recipientName:
+        targetUserName:
           type: string
         status:
           type: string
           enum: [PENDING, ACCEPTED, REJECTED, CANCELLED, EXPIRED, CLOSED]
+        reason:
+          type: string
+          nullable: true
+        decisionReason:
+          type: string
+          nullable: true
+        reviewedAt:
+          $ref: '#/components/schemas/DateTime'
+          nullable: true
         createdAt:
           $ref: '#/components/schemas/DateTime'
 
