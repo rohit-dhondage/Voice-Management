@@ -2,8 +2,20 @@
 
 | ID | Date | Area | Type | Contract impact | Flutter impact | Status |
 |---|---|---|---|---|---|---|
+| CHG-002 | 2026-12-29 | Sadhana / Preacher | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-001 | 2026-12-28 | Seva | fix | BREAKING | NONE | Unreleased |
 | Baseline | 2026-12-28 | All | chore | NONE | NONE | Released v0.5.0 |
+
+### CHG-002 - Add devotee and preacher Sadhana analytical dashboard endpoints   (2026-12-29)
+- What changed: Added `GET /api/v1/sadhana/me/analytics` for devotees and `GET /api/v1/preacher/devotees/{devoteeId}/analytics` for preachers/counsellors (reusing the exact same server-calculated response and `requireDevoteeInScope` authorization check). No database schema changes required.
+- Why: Provide devotees with a detailed server-authoritative Sadhana analytical dashboard and allow preachers/counsellors to inspect the identical read-only analytics for their assigned counselees and centre residents.
+- Endpoints / schemas / error codes: `GET /sadhana/me/analytics`, `GET /preacher/devotees/{devoteeId}/analytics`, `SadhanaAnalyticsApiResponse`, `SadhanaAnalyticsData`; errors `400`, `401`, `403 OUT_OF_SCOPE`, `404`, `500`.
+- Contract impact: ADDITIVE (two new read-only GET endpoints and schemas; no existing endpoints changed).
+- Flutter impact: OPTIONAL — replace `MockSadhanaAnalyticsRepository` with a `Dio` implementation calling `GET /sadhana/me/analytics` and add a button on the preacher devotee detail screen calling `GET /preacher/devotees/{devoteeId}/analytics`.
+- Database impact: None (reads existing `sadhana_entries` and `sadhana_entry_activities` tables).
+- Security / business rules touched: Preacher scope enforced (`isCounselee || isSameCentre`, `403 OUT_OF_SCOPE` otherwise); `STUDY_HOURS` automatically omitted for `YUDHISHTIR`; locked weeks only for finalized averages; late entries count toward consistency with `0` card-filling marks; privacy-safe own rank history only.
+- Tests added or changed: `SadhanaAnalyticsServiceTest` (3/3 passed).
+- Files changed: `project/api-contract/openapi.yaml`, `project/api-contract/CHANGELOG.md`, `SadhanaEntryRepository.java`, `AnalyticsPeriod.java`, `SadhanaAnalyticsResponse.java`, `SadhanaAnalyticsService.java`, `SadhanaAnalyticsServiceImpl.java`, `SadhanaController.java`, `PreacherV2Service.java`, `PreacherV2ServiceImpl.java`, `PreacherController.java`, `SadhanaAnalyticsServiceTest.java`.
 
 ### CHG-001 - Align Seva OpenAPI schemas with live Spring Boot DTOs   (2026-12-28)
 - What changed: Updated 7 Seva schemas in `project/api-contract/openapi.yaml` (`SevaWeekStatusData`, `SevaAvailabilityItem`, `SevaBookingCreateRequest`, `SevaWeeklyProgressData`, `WeeklySevaRosterData`, `SevaReplacementRequestCreate`, `SevaReplacementRequestData`) to match the actual Spring Boot record fields deployed on Render. Kept `info.version` at `0.5.0`.

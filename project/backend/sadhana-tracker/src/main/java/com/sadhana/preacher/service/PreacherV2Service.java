@@ -6,6 +6,8 @@ import com.sadhana.preacher.dto.PreacherRequestDataResponse;
 import com.sadhana.preacher.dto.PromoteGroupRequest;
 import com.sadhana.preacher.dto.ResidenceStatusUpdateRequest;
 import com.sadhana.preacher.dto.SuspendDevoteeRequest;
+import com.sadhana.sadhana.dto.AnalyticsPeriod;
+import com.sadhana.sadhana.dto.SadhanaAnalyticsResponse;
 import com.sadhana.sadhana.dto.SadhanaWeekResponse;
 import com.sadhana.seva.dto.SevaAssignmentResponse;
 import com.sadhana.user.dto.UserProfileResponse;
@@ -35,6 +37,9 @@ public interface PreacherV2Service {
 
     List<SadhanaWeekResponse> getDevoteeSadhanaHistory(
             UUID preacherId, UUID devoteeId, LocalDate fromDate, LocalDate toDate);
+
+    SadhanaAnalyticsResponse getDevoteeAnalytics(
+            UUID preacherId, UUID devoteeId, AnalyticsPeriod period);
 
     Page<SevaAssignmentResponse> getDevoteeSevaHistory(
             UUID preacherId, UUID devoteeId, Pageable pageable);

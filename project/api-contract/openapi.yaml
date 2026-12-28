@@ -1189,6 +1189,38 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /sadhana/me/analytics:
+    get:
+      tags:
+        - Sadhana
+      summary: Get detailed Sadhana analytical dashboard
+      description: |
+        Returns server-calculated Sadhana analytics for the authenticated devotee: 8 KPIs, 9 wheel slices
+        (STUDY_HOURS omitted for Yudhishtir), locked-week and monthly trends (missing weeks excluded),
+        daily calendar points with raw values and submission status, activity distributions, own rank history,
+        and rule-based personal insights.
+      parameters:
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
+            default: EIGHT_WEEKS
+      responses:
+        '200':
+          description: Sadhana analytics retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaAnalyticsApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
   # ============================================================================
   # 12. LEADERBOARD MODULE
   # ============================================================================
@@ -2293,6 +2325,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaginatedSadhanaWeekApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/devotees/{devoteeId}/analytics:
+    get:
+      tags:
+        - Preacher
+      summary: View a devotee's full Sadhana analytical dashboard (read-only)
+      description: |
+        Returns the exact same server-calculated analytical dashboard that the devotee sees, for an assigned
+        counselee (regardless of centre) or an active resident of the preacher's own authorised centre.
+        Strictly read-only; returns 403 OUT_OF_SCOPE for devotees outside the preacher's monitoring scope.
+      parameters:
+        - name: devoteeId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: period
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
+            default: EIGHT_WEEKS
+      responses:
+        '200':
+          description: Devotee Sadhana analytics retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SadhanaAnalyticsApiResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -5908,6 +5980,96 @@ components:
           example: Sadhana stats retrieved
         data:
           $ref: '#/components/schemas/SadhanaStatsData'
+
+    SadhanaAnalyticsApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: Sadhana analytics retrieved
+        data:
+          $ref: '#/components/schemas/SadhanaAnalyticsData'
+
+    SadhanaAnalyticsData:
+      type: object
+      required:
+        - period
+        - devoteeId
+        - devoteeName
+        - uniqueId
+        - groupName
+        - configVersion
+        - mostConsistentWeekday
+        - bodyPercent
+        - soulPercent
+        - studiesPercent
+        - kpis
+        - wheelSlices
+        - weeklyPoints
+        - monthlyPoints
+        - dailyPoints
+        - activities
+        - rankHistory
+        - insights
+      properties:
+        period:
+          type: string
+          enum: [FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+        uniqueId:
+          type: string
+        groupName:
+          type: string
+        configVersion:
+          type: string
+        mostConsistentWeekday:
+          type: string
+        bodyPercent:
+          type: number
+          format: double
+        soulPercent:
+          type: number
+          format: double
+        studiesPercent:
+          type: number
+          format: double
+        kpis:
+          type: object
+        wheelSlices:
+          type: array
+          items:
+            type: object
+        weeklyPoints:
+          type: array
+          items:
+            type: object
+        monthlyPoints:
+          type: array
+          items:
+            type: object
+        dailyPoints:
+          type: array
+          items:
+            type: object
+        activities:
+          type: array
+          items:
+            type: object
+        rankHistory:
+          type: array
+          items:
+            type: object
+        insights:
+          type: array
+          items:
+            type: object
         meta:
           nullable: true
           example: null
