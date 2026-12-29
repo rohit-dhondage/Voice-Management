@@ -1205,8 +1205,8 @@ paths:
           required: false
           schema:
             type: string
-            enum: [FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
-            default: EIGHT_WEEKS
+            enum: [ONE_WEEK, ONE_MONTH, THREE_MONTHS, FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
+            default: ONE_MONTH
       responses:
         '200':
           description: Sadhana analytics retrieved
@@ -2356,8 +2356,8 @@ paths:
           required: false
           schema:
             type: string
-            enum: [FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
-            default: EIGHT_WEEKS
+            enum: [ONE_WEEK, ONE_MONTH, THREE_MONTHS, FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
+            default: ONE_MONTH
       responses:
         '200':
           description: Devotee Sadhana analytics retrieved
@@ -6018,7 +6018,7 @@ components:
       properties:
         period:
           type: string
-          enum: [FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
+          enum: [ONE_WEEK, ONE_MONTH, THREE_MONTHS, FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
         devoteeId:
           $ref: '#/components/schemas/Uuid'
         devoteeName:

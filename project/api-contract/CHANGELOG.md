@@ -2,9 +2,21 @@
 
 | ID | Date | Area | Type | Contract impact | Flutter impact | Status |
 |---|---|---|---|---|---|---|
+| CHG-003 | 2026-12-29 | Sadhana Analytics | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-002 | 2026-12-29 | Sadhana / Preacher | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-001 | 2026-12-28 | Seva | fix | BREAKING | NONE | Unreleased |
 | Baseline | 2026-12-28 | All | chore | NONE | NONE | Released v0.5.0 |
+
+### CHG-003 - Add ONE_WEEK, ONE_MONTH, THREE_MONTHS values to AnalyticsPeriod   (2026-12-29)
+- What changed: Added `ONE_WEEK`, `ONE_MONTH`, and `THREE_MONTHS` enum values to `AnalyticsPeriod` and `openapi.yaml` (keeping existing values for backward compatibility).
+- Why: Align analytics period selector with user-friendly `1W / 1M / 3M / 6M` filters.
+- Endpoints / schemas / error codes: `GET /sadhana/me/analytics`, `GET /preacher/devotees/{devoteeId}/analytics`, `SadhanaAnalyticsData.period`.
+- Contract impact: ADDITIVE (new optional enum values only).
+- Flutter impact: OPTIONAL (UI switches chips to `1W / 1M / 3M / 6M`).
+- Database impact: None.
+- Security / business rules touched: None.
+- Tests added or changed: Verified existing backend test suite (`15/15`).
+- Files changed: `AnalyticsPeriod.java`, `project/api-contract/openapi.yaml`, `project/api-contract/CHANGELOG.md`.
 
 ### CHG-002 - Add devotee and preacher Sadhana analytical dashboard endpoints   (2026-12-29)
 - What changed: Added `GET /api/v1/sadhana/me/analytics` for devotees and `GET /api/v1/preacher/devotees/{devoteeId}/analytics` for preachers/counsellors (reusing the exact same server-calculated response and `requireDevoteeInScope` authorization check). No database schema changes required.
