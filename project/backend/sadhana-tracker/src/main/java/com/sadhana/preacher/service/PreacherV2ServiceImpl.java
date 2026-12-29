@@ -19,7 +19,10 @@ import com.sadhana.preacher.dto.PreacherRequestDataResponse;
 import com.sadhana.preacher.dto.PromoteGroupRequest;
 import com.sadhana.preacher.dto.ResidenceStatusUpdateRequest;
 import com.sadhana.preacher.dto.SuspendDevoteeRequest;
+import com.sadhana.sadhana.dto.AnalyticsPeriod;
+import com.sadhana.sadhana.dto.SadhanaAnalyticsResponse;
 import com.sadhana.sadhana.dto.SadhanaWeekResponse;
+import com.sadhana.sadhana.service.SadhanaAnalyticsService;
 import com.sadhana.sadhana.service.SadhanaService;
 import com.sadhana.seva.dto.SevaAssignmentResponse;
 import com.sadhana.seva.dto.SevaMapper;
@@ -59,6 +62,7 @@ public class PreacherV2ServiceImpl implements PreacherV2Service {
     private final SadhanaGroupRepository groupRepository;
     private final SevaAssignmentRepository sevaAssignmentRepository;
     private final SadhanaService sadhanaService;
+    private final SadhanaAnalyticsService sadhanaAnalyticsService;
     private final UserProfileMapper userProfileMapper;
     private final SevaMapper sevaMapper;
     private final CounsellorService counsellorService;
@@ -74,6 +78,7 @@ public class PreacherV2ServiceImpl implements PreacherV2Service {
             SadhanaGroupRepository groupRepository,
             SevaAssignmentRepository sevaAssignmentRepository,
             SadhanaService sadhanaService,
+            SadhanaAnalyticsService sadhanaAnalyticsService,
             UserProfileMapper userProfileMapper,
             SevaMapper sevaMapper,
             CounsellorService counsellorService,
@@ -88,6 +93,7 @@ public class PreacherV2ServiceImpl implements PreacherV2Service {
         this.groupRepository = groupRepository;
         this.sevaAssignmentRepository = sevaAssignmentRepository;
         this.sadhanaService = sadhanaService;
+        this.sadhanaAnalyticsService = sadhanaAnalyticsService;
         this.userProfileMapper = userProfileMapper;
         this.sevaMapper = sevaMapper;
         this.counsellorService = counsellorService;
@@ -258,6 +264,15 @@ public class PreacherV2ServiceImpl implements PreacherV2Service {
             cursor = cursor.minusWeeks(1);
         }
         return weeks;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SadhanaAnalyticsResponse getDevoteeAnalytics(
+            UUID preacherId, UUID devoteeId, AnalyticsPeriod period) {
+        User preacher = requireActivePreacher(preacherId);
+        requireDevoteeInScope(preacher, devoteeId);
+        return sadhanaAnalyticsService.getAnalytics(devoteeId, period);
     }
 
     @Override

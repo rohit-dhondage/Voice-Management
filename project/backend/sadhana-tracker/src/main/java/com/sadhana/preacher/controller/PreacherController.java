@@ -13,6 +13,8 @@ import com.sadhana.preacher.service.PreacherService;
 import com.sadhana.preacher.service.PreacherV2Service;
 import com.sadhana.registration.dto.RegistrationStatusResponse;
 import com.sadhana.registration.dto.RegistrationSummaryResponse;
+import com.sadhana.sadhana.dto.AnalyticsPeriod;
+import com.sadhana.sadhana.dto.SadhanaAnalyticsResponse;
 import com.sadhana.sadhana.dto.SadhanaWeekResponse;
 import com.sadhana.security.AuthenticatedUser;
 import com.sadhana.seva.dto.SevaAssignmentResponse;
@@ -189,6 +191,16 @@ public class PreacherController {
     ) {
         return ApiResponse.ok("Devotee Sadhana history retrieved",
                 preacherV2Service.getDevoteeSadhanaHistory(currentUser.userId(), devoteeId, fromDate, toDate));
+    }
+
+    @GetMapping("/devotees/{devoteeId}/analytics")
+    public ApiResponse<SadhanaAnalyticsResponse> getDevoteeAnalytics(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @PathVariable UUID devoteeId,
+            @RequestParam(defaultValue = "EIGHT_WEEKS") AnalyticsPeriod period
+    ) {
+        return ApiResponse.ok("Devotee Sadhana analytics retrieved",
+                preacherV2Service.getDevoteeAnalytics(currentUser.userId(), devoteeId, period));
     }
 
     @GetMapping("/devotees/{devoteeId}/seva")

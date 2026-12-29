@@ -1,13 +1,16 @@
 package com.sadhana.sadhana.controller;
 
 import com.sadhana.common.response.ApiResponse;
+import com.sadhana.sadhana.dto.AnalyticsPeriod;
 import com.sadhana.sadhana.dto.SadhanaActivityDefinitionResponse;
+import com.sadhana.sadhana.dto.SadhanaAnalyticsResponse;
 import com.sadhana.sadhana.dto.SadhanaEntryCorrectRequest;
 import com.sadhana.sadhana.dto.SadhanaEntryCreateRequest;
 import com.sadhana.sadhana.dto.SadhanaEntryResponse;
 import com.sadhana.sadhana.dto.SadhanaScoreSummaryResponse;
 import com.sadhana.sadhana.dto.SadhanaStatsResponse;
 import com.sadhana.sadhana.dto.SadhanaWeekResponse;
+import com.sadhana.sadhana.service.SadhanaAnalyticsService;
 import com.sadhana.sadhana.service.SadhanaService;
 import com.sadhana.security.AuthenticatedUser;
 import com.sadhana.user.dto.AuditHistoryItemResponse;
@@ -43,9 +46,14 @@ import java.util.UUID;
 public class SadhanaController {
 
     private final SadhanaService sadhanaService;
+    private final SadhanaAnalyticsService sadhanaAnalyticsService;
 
-    public SadhanaController(SadhanaService sadhanaService) {
+    public SadhanaController(
+            SadhanaService sadhanaService,
+            SadhanaAnalyticsService sadhanaAnalyticsService
+    ) {
         this.sadhanaService = sadhanaService;
+        this.sadhanaAnalyticsService = sadhanaAnalyticsService;
     }
 
     @GetMapping("/activities")
@@ -131,5 +139,15 @@ public class SadhanaController {
             @AuthenticationPrincipal AuthenticatedUser currentUser
     ) {
         return ApiResponse.ok("Sadhana stats retrieved", sadhanaService.getMyStats(currentUser.userId()));
+    }
+
+    @GetMapping("/me/analytics")
+    public ApiResponse<SadhanaAnalyticsResponse> getMyAnalytics(
+            @AuthenticationPrincipal AuthenticatedUser currentUser,
+            @RequestParam(defaultValue = "EIGHT_WEEKS") AnalyticsPeriod period
+    ) {
+        return ApiResponse.ok(
+                "Sadhana analytics retrieved",
+                sadhanaAnalyticsService.getAnalytics(currentUser.userId(), period));
     }
 }

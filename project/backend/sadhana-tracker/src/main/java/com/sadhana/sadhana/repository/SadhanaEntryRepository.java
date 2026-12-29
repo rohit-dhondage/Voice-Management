@@ -39,6 +39,17 @@ public interface SadhanaEntryRepository extends JpaRepository<SadhanaEntry, UUID
 
     List<SadhanaEntry> findByUserIdOrderByEntryDateAsc(UUID userId);
 
+    @Query("""
+            SELECT DISTINCT e FROM SadhanaEntry e
+            LEFT JOIN FETCH e.activities
+            WHERE e.userId = :userId AND e.entryDate BETWEEN :fromDate AND :toDate
+            ORDER BY e.entryDate ASC
+            """)
+    List<SadhanaEntry> findWithActivitiesByUserIdAndEntryDateBetweenOrderByEntryDateAsc(
+            @Param("userId") UUID userId,
+            @Param("fromDate") LocalDate fromDate,
+            @Param("toDate") LocalDate toDate);
+
     List<SadhanaEntry> findByLockedFalseAndWeekStartDateLessThanEqual(LocalDate weekStartCutoff);
 
     List<SadhanaEntry> findByLockedTrueAndEntryDateBetween(LocalDate fromDate, LocalDate toDate);
