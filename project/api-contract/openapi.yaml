@@ -3105,6 +3105,114 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
+  /notifications/spiritual/preferences:
+    get:
+      tags:
+        - Notifications
+      summary: Get spiritual notification preferences
+      description: Returns the authenticated user's spiritual encouragement settings (master toggle, adaptive quiet hours, daily limit, enabled categories).
+      responses:
+        '200':
+          description: Preferences retrieved
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags:
+        - Notifications
+      summary: Update spiritual notification preferences
+      description: Updates the authenticated user's spiritual encouragement settings.
+      responses:
+        '200':
+          description: Preferences updated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/spiritual/history:
+    get:
+      tags:
+        - Notifications
+      summary: Get spiritual notification history (paginated)
+      description: Lists delivered spiritual encouragement messages for the authenticated user.
+      responses:
+        '200':
+          description: History retrieved
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/spiritual/{id}:
+    get:
+      tags:
+        - Notifications
+      summary: Get full spiritual notification and scripture detail
+      description: Returns the encouragement message, strictly separated scripture reference metadata, reflection, and suggested action.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Detail retrieved
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /notifications/spiritual/{id}/opened:
+    post:
+      tags:
+        - Notifications
+      summary: Record that the user opened a spiritual notification
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Opened timestamp recorded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /notifications/spiritual/{id}/action-taken:
+    post:
+      tags:
+        - Notifications
+      summary: Record that the user tapped the suggested devotional action
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Action recorded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
   /devices/fcm-token:
     post:
       tags:

@@ -2,10 +2,22 @@
 
 | ID | Date | Area | Type | Contract impact | Flutter impact | Status |
 |---|---|---|---|---|---|---|
+| CHG-004 | 2026-12-30 | Notifications | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-003 | 2026-12-29 | Sadhana Analytics | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-002 | 2026-12-29 | Sadhana / Preacher | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-001 | 2026-12-28 | Seva | fix | BREAKING | NONE | Unreleased |
 | Baseline | 2026-12-28 | All | chore | NONE | NONE | Released v0.5.0 |
+
+### CHG-004 - Add Krishna-conscious spiritual notification engine API   (2026-12-30)
+- What changed: Added additive backend tables, deterministic anti-repetition engine, push sender abstraction (log-only default until FCM credentials are configured), opt-in hourly scheduler (`app.spiritual-notifications.scheduler-enabled=false` default), and 6 REST endpoints under `/api/v1/notifications/spiritual/**`.
+- Why: Support compassionate, scripture-inspired devotional encouragement notifications without guilt, spam, or duplicate delivery.
+- Endpoints / schemas / error codes: `GET/PUT /notifications/spiritual/preferences`, `GET /notifications/spiritual/history`, `GET /notifications/spiritual/{id}`, `POST /notifications/spiritual/{id}/opened`, `POST /notifications/spiritual/{id}/action-taken`. Errors: `400`, `401`, `403`, `404`, `500`.
+- Contract impact: ADDITIVE (new endpoints and tables only; existing inbox endpoints untouched).
+- Flutter impact: OPTIONAL (wire Dio repository to replace mock state in `SpiritualNotificationsController`).
+- Database impact: 4 new additive tables (`scripture_references`, `spiritual_notification_templates`, `spiritual_notification_preferences`, `spiritual_notification_history`). Existing tables untouched.
+- Security / business rules touched: Per-user authorization on all history/detail/preference endpoints; scheduler disabled by default; unapproved/unverified scripture never delivered in production; no Firebase secrets in repo.
+- Tests added or changed: `SpiritualNotificationEngineTest` (unit tests for master toggle, disabled categories, adaptive quiet hours, daily limit, priority ordering, and anti-repetition rotation).
+- Files changed: `project/api-contract/openapi.yaml`, `project/api-contract/CHANGELOG.md`, `com.sadhana.notification.spiritual/**`, `SpiritualNotificationEngineTest.java`.
 
 ### CHG-003 - Add ONE_WEEK, ONE_MONTH, THREE_MONTHS values to AnalyticsPeriod   (2026-12-29)
 - What changed: Added `ONE_WEEK`, `ONE_MONTH`, and `THREE_MONTHS` enum values to `AnalyticsPeriod` and `openapi.yaml` (keeping existing values for backward compatibility).
