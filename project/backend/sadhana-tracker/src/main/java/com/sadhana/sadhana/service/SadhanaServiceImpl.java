@@ -1,5 +1,6 @@
 package com.sadhana.sadhana.service;
 
+import com.sadhana.comeback.ComebackService;
 import com.sadhana.common.exception.BadRequestException;
 import com.sadhana.common.exception.BusinessConflictException;
 import com.sadhana.common.exception.ForbiddenOperationException;
@@ -55,6 +56,7 @@ public class SadhanaServiceImpl implements SadhanaService {
     private final SadhanaScoringEngine scoringEngine;
     private final SadhanaScoringSpec scoringSpec;
     private final SadhanaMapper mapper;
+    private final ComebackService comebackService;
 
     public SadhanaServiceImpl(
             SadhanaActivityRepository activityRepository,
@@ -63,7 +65,8 @@ public class SadhanaServiceImpl implements SadhanaService {
             UserRepository userRepository,
             SadhanaScoringEngine scoringEngine,
             SadhanaScoringSpec scoringSpec,
-            SadhanaMapper mapper
+            SadhanaMapper mapper,
+            ComebackService comebackService
     ) {
         this.activityRepository = activityRepository;
         this.entryRepository = entryRepository;
@@ -72,6 +75,7 @@ public class SadhanaServiceImpl implements SadhanaService {
         this.scoringEngine = scoringEngine;
         this.scoringSpec = scoringSpec;
         this.mapper = mapper;
+        this.comebackService = comebackService;
     }
 
     @Override
@@ -199,6 +203,7 @@ public class SadhanaServiceImpl implements SadhanaService {
         entry.setCalculatedScore(totalScore);
 
         SadhanaEntry saved = entryRepository.save(entry);
+        comebackService.onSadhanaActivityRecorded(userId, saved.getEntryDate(), Instant.now());
         return mapper.toEntryResponse(saved, toTypeMap(activityMap));
     }
 

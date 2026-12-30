@@ -2,11 +2,23 @@
 
 | ID | Date | Area | Type | Contract impact | Flutter impact | Status |
 |---|---|---|---|---|---|---|
+| CHG-005 | 2026-12-30 | Comeback | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-004 | 2026-12-30 | Notifications | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-003 | 2026-12-29 | Sadhana Analytics | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-002 | 2026-12-29 | Sadhana / Preacher | feat | ADDITIVE | OPTIONAL | Unreleased |
 | CHG-001 | 2026-12-28 | Seva | fix | BREAKING | NONE | Unreleased |
 | Baseline | 2026-12-28 | All | chore | NONE | NONE | Released v0.5.0 |
+
+### CHG-005 - Add Comeback Mechanism API and additive journey/event tables   (2026-12-30)
+- What changed: Added 4 additive endpoints under `/api/v1/comeback/**`, 2 new tables (`comeback_journeys`, `comeback_events`), server-side IST inactivity detection (default 3 full IST days, configurable via `app.comeback.inactivity-threshold-days`), optional 7-day journey (non-consecutive activity days), consecutive milestones (1/2/3/7 days, 0 points), and once-per-journey notification dispatch reusing existing `SpiritualNotificationPreference` + `SpiritualPushSender`.
+- Why: Make returning to Sadhana after inactivity welcoming and effortless without modifying locked weeks, partial-save rules, scoring, streaks, or leaderboards.
+- Endpoints / schemas / error codes: `GET /comeback/status`, `POST /comeback/welcome-shown`, `POST /comeback/welcome-dismissed`, `POST /comeback/start`. Errors: `401`, `500`.
+- Contract impact: ADDITIVE (new endpoints and tables only).
+- Flutter impact: OPTIONAL (add `WelcomeBackScreen` and `ComebackJourneyCard`).
+- Database impact: 2 new additive tables (`comeback_journeys`, `comeback_events`). Existing tables untouched.
+- Security / business rules touched: Per-user authorization only; locked weeks, partial-save rules, scores, streaks, and leaderboards strictly untouched.
+- Tests added or changed: `ComebackServiceTest` (covering absences, new user exclusion, open/dismiss idempotency, Day 1-7 pause/resume, consecutive milestones, second comeback).
+- Files changed: `project/api-contract/openapi.yaml`, `project/api-contract/CHANGELOG.md`, `com.sadhana.comeback/**`, `SadhanaServiceImpl.java`, `ComebackServiceTest.java`.
 
 ### CHG-004 - Add Krishna-conscious spiritual notification engine API   (2026-12-30)
 - What changed: Added additive backend tables, deterministic anti-repetition engine, push sender abstraction (log-only default until FCM credentials are configured), opt-in hourly scheduler (`app.spiritual-notifications.scheduler-enabled=false` default), and 6 REST endpoints under `/api/v1/notifications/spiritual/**`.

@@ -3213,6 +3213,51 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /comeback/status:
+    get:
+      tags:
+        - Sadhana
+      summary: Get current Comeback Mechanism status for the authenticated devotee
+      description: Server-side IST inactivity detection, Welcome Back eligibility, optional Day 1-7 journey progress, and milestones (0 points).
+      responses:
+        '200':
+          description: Comeback status retrieved
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /comeback/welcome-shown:
+    post:
+      tags:
+        - Sadhana
+      summary: Mark Welcome Back screen as shown (idempotent per journey)
+      responses:
+        '200':
+          description: Recorded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /comeback/welcome-dismissed:
+    post:
+      tags:
+        - Sadhana
+      summary: Record Welcome Back screen dismissal
+      responses:
+        '200':
+          description: Recorded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /comeback/start:
+    post:
+      tags:
+        - Sadhana
+      summary: Record user choosing how to begin again (COMPLETE or ONE_ACTIVITY)
+      responses:
+        '200':
+          description: Recorded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /devices/fcm-token:
     post:
       tags:
