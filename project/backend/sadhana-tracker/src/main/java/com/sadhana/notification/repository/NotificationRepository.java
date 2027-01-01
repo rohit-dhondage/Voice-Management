@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
+import java.util.Collection;
 import java.util.UUID;
 
 public interface NotificationRepository extends JpaRepository<Notification, UUID> {
@@ -19,4 +21,18 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
     @Modifying
     @Query("UPDATE Notification n SET n.read = true WHERE n.userId = :userId AND n.read = false")
     int markAllReadByUserId(@Param("userId") UUID userId);
+
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE n.type IN :types AND n.createdAt < :cutoff")
+    int deleteByTypeInAndCreatedAtBefore(
+            @Param("types") Collection<String> types,
+            @Param("cutoff") Instant cutoff
+    );
+
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE n.type NOT IN :types AND n.createdAt < :cutoff")
+    int deleteByTypeNotInAndCreatedAtBefore(
+            @Param("types") Collection<String> types,
+            @Param("cutoff") Instant cutoff
+    );
 }
