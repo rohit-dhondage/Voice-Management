@@ -132,7 +132,7 @@
   - One active `MAIN` MP Incharge and optionally one active `BACKUP` MP Incharge per centre. Appointment history is preserved permanently (like IM).
   - MP Incharge still performs normal Sevas (no exemption) and records their own attendance.
 - **Temporary Handover:** Active MP Incharge may send a temporary handover request to any `ACTIVE_RESIDENT` devotee of the same centre who holds **no** active designation. Once accepted, the delegate can record attendance. Original MP Incharge can **Reclaim** (take back seva) at any time to immediately end the delegation and resume.
-- **Configurable Activities:** Per-centre configurable list, seeded with `Mangal Arati` (`MANGAL_ARTI`), `Narasimha Arati` (`NARASIMHA_ARTI`), `Tulsi Arati` (`TULSI_ARTI`), and `Morning Class` (`MORNING_CLASS`). Editable by authorised preachers of that centre and Developer/Admin; removal soft-deactivates to preserve history.
+- **Configurable Activities:** Per-centre configurable list, seeded with `Mangal Arati` (`MANGAL_ARTI`), `Narasimha Arati` (`NARASIMHA_ARTI`), `Tulsi Arati` (`TULSI_ARTI`), `Shiksha Ashtakam` (`SHIKSHA_ASHTAKAM`), and `Morning Class` (`MORNING_CLASS`). Editable by authorised preachers of that centre and Developer/Admin; removal soft-deactivates to preserve history.
 - **Attendance Rules:**
   - Completely separate from Sadhana scores/streaks.
   - Initial state for a new date is `UNMARKED`. Recorded per activity as `PRESENT`, `LATE`, or `ABSENT`.

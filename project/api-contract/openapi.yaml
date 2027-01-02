@@ -3463,7 +3463,7 @@ paths:
       summary: Get a monitored devotee's Morning Program attendance (read-only)
       description: |
         Accessible to same-centre preachers (for any active resident) and outside-centre assigned counsellors (for their counselee).
-        Includes silent mismatch flags comparing self-logged Sadhana (MANGAL_ARTI_NA_TA / MORNING_CLASS) against MP Incharge records.
+        Includes silent mismatch flags comparing self-logged Sadhana (MANGAL_ARTI_NA_TA / SHIKSHASHTAKAM_REPORTING / MORNING_CLASS) against MP Incharge records.
       parameters:
         - name: devoteeId
           in: path
@@ -6941,7 +6941,7 @@ components:
         sadhanaCrossCheckCode:
           type: string
           nullable: true
-          description: Optional mapped Sadhana activity code (e.g. MANGAL_ARTI_NA_TA, MORNING_CLASS) for silent preacher mismatch flags
+          description: Optional mapped Sadhana activity code (e.g. MANGAL_ARTI_NA_TA, SHIKSHASHTAKAM_REPORTING, MORNING_CLASS) for silent preacher mismatch flags
           example: MANGAL_ARTI_NA_TA
         displayOrder:
           type: integer
