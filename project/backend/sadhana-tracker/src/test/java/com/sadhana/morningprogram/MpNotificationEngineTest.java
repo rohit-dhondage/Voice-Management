@@ -17,8 +17,8 @@ class MpNotificationEngineTest {
     private final MpNotificationEngine engine = new MpNotificationEngine();
 
     private List<MpActivityEntryDto> entries(MpAttendanceStatus... statuses) {
-        String[] codes = {"MANGAL_ARTI", "NARASIMHA_ARTI", "TULSI_ARTI", "SHIKSHA_ASHTAKAM", "MORNING_CLASS"};
-        String[] names = {"Mangal Arati", "Narasimha Arati", "Tulsi Arati", "Shiksha Ashtakam", "Morning Class"};
+        String[] codes = {"SHIKSHA_ASHTAKAM", "MANGAL_ARTI", "NARASIMHA_ARTI", "TULSI_ARTI", "MORNING_CLASS"};
+        String[] names = {"Shiksha Ashtakam", "Mangal Arati", "Narasimha Arati", "Tulsi Arati", "Morning Class"};
         return List.of(
                 new MpActivityEntryDto(UUID.randomUUID(), codes[0], names[0], statuses[0], null, null, null),
                 new MpActivityEntryDto(UUID.randomUUID(), codes[1], names[1], statuses[1], null, null, null),
