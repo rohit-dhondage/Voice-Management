@@ -122,3 +122,33 @@
 - **Preacher & IM Controls (v0.4.0):** First preacher of a new centre approved by developer, subsequent preachers by that centre's first preacher; preacher suspend/reactivate devotees; direct residence status update (`PUT /preacher/devotees/{id}/residence-status`); IM resignation (`POST /im/appointments/resign`); new IM keeps existing booked Sevas.
 - **Leaderboards:** `PERCENTAGE` (default) & `CONSISTENCY` (`metricType`), 2-decimal rounding, rank on rounded value, devotees Top 5 + own rank, preachers full scope (`GET /preacher/devotees` deduplicated).
 - **Auth, Config & Photos:** `GET /app/config`, `PUT /users/me/notification-settings` (daily 9 PM Sadhana reminder toggle), `Retry-After` on `429`, `15`-min single-use `verificationToken`, multi-device sessions, limited token for pending/rejected users (status/resubmit/logout/`GET /users/me`), and backend multipart photo upload (`POST /users/me/profile-photo`, max 5 MB JPEG/PNG/WebP).
+
+---
+
+## 10. Morning Program Attendance & MP Incharge (Unreleased)
+- **Single Designation Rule:** A devotee may hold **at most one** active centre designation at a time (`IM`, `OC`, `MORNING_PROGRAM_INCHARGE`, or `KITCHEN_INCHARGE`). No multiple concurrent roles.
+- **MP Incharge Appointment:**
+  - `ACTIVE_RESIDENT` devotees only (same centre), appointed by any authorised preacher of that same centre.
+  - One active `MAIN` MP Incharge and optionally one active `BACKUP` MP Incharge per centre. Appointment history is preserved permanently (like IM).
+  - MP Incharge still performs normal Sevas (no exemption) and records their own attendance.
+- **Temporary Handover:** Active MP Incharge may send a temporary handover request to any `ACTIVE_RESIDENT` devotee of the same centre who holds **no** active designation. Once accepted, the delegate can record attendance. Original MP Incharge can **Reclaim** (take back seva) at any time to immediately end the delegation and resume.
+- **Configurable Activities:** Per-centre configurable list, seeded with `Mangal Arati` (`MANGAL_ARTI`), `Narasimha Arati` (`NARASIMHA_ARTI`), `Tulsi Arati` (`TULSI_ARTI`), and `Morning Class` (`MORNING_CLASS`). Editable by authorised preachers of that centre and Developer/Admin; removal soft-deactivates to preserve history.
+- **Attendance Rules:**
+  - Completely separate from Sadhana scores/streaks.
+  - Initial state for a new date is `UNMARKED`. Recorded per activity as `PRESENT`, `LATE`, or `ABSENT`.
+  - Reason for `LATE`/`ABSENT` is **optional**. Presets: `Health issue`, `Gone to temple`, `Gone to work`, `Exam study`, `Other` + optional custom note.
+  - Resident roster includes `ACTIVE` + `ACTIVE_RESIDENT` devotees only (excludes preachers, non-residents, pending, rejected, suspended, deactivated, transferred-out).
+  - **Historical `On Break` snapshot:** Rows with `onBreak` active for that date are locked as `ON_BREAK`. If a devotee toggles `onBreak` after morning attendance was already marked, existing records are unchanged and break applies from the **next consecutive day**.
+  - **Dates & Locking:** Future dates blocked. Same **Tuesday `00:00:00` IST exclusive** weekly lock as Sadhana (locked weeks permanently read-only). Editable by MP Incharge before lock (no audit log required).
+- **Visibility & Silent Cross-Check:**
+  - MP Incharge marks & views all residents of their centre.
+  - Same-centre preachers (for residents) and outside-centre counsellors (for assigned counselees) have read-only access inside the devotee detail window.
+  - **Silent mismatch flag** (preacher-only, no push notification): appears silently in the devotee's MP Attendance view when the devotee self-logged `ON_TIME` in Sadhana while MP Incharge marked `LATE` or `ABSENT`.
+  - Devotees have a read-only **My Morning Program** self-view in Accounts (privacy rule preserved — never see others' data).
+- **Devotional Notification System:**
+  - **One combined notification** per attendance submission (no duplicate pushes on identical saves or post-submission edits).
+  - Categories A–G: Full Attendance (4 templates), 1 Absent (3), 2+ Absent (3), 1 Late (2), Mixed Attendance (dynamic summary), All Late, All Absent. Smart rotation avoids repeating the exact same template.
+  - Consistency milestones: 7, 15, and 30 consecutive full-attendance days (sent once per milestone).
+  - Unmarked reminder notification for MP Incharge if residents remain unmarked.
+  - Tone: warm, encouraging, devotional; never guilty, shaming, or judgmental. Only verified quotations from Srila Prabhupada's books.
+
