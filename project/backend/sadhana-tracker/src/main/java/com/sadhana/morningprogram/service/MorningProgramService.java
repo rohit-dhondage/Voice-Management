@@ -11,6 +11,9 @@ import com.sadhana.morningprogram.dto.MpDtos.*;
 import com.sadhana.morningprogram.entity.*;
 import com.sadhana.morningprogram.repository.*;
 import com.sadhana.notification.service.NotificationService;
+import com.sadhana.sadhana.entity.SadhanaEntry;
+import com.sadhana.sadhana.entity.SadhanaEntryActivity;
+import com.sadhana.sadhana.repository.SadhanaEntryRepository;
 import com.sadhana.security.AuthenticatedUser;
 import com.sadhana.user.entity.AccountStatus;
 import com.sadhana.user.entity.ResidenceStatus;
@@ -35,6 +38,7 @@ public class MorningProgramService {
     private final MpHandoverRepository handoverRepo;
     private final MpAttendanceRecordRepository recordRepo;
     private final MpNotificationLogRepository notificationLogRepo;
+    private final SadhanaEntryRepository sadhanaEntryRepo;
     private final UserRepository userRepo;
     private final NotificationService notificationService;
     private final MpNotificationEngine notificationEngine;
@@ -45,6 +49,7 @@ public class MorningProgramService {
             MpHandoverRepository handoverRepo,
             MpAttendanceRecordRepository recordRepo,
             MpNotificationLogRepository notificationLogRepo,
+            SadhanaEntryRepository sadhanaEntryRepo,
             UserRepository userRepo,
             NotificationService notificationService,
             MpNotificationEngine notificationEngine
@@ -54,6 +59,7 @@ public class MorningProgramService {
         this.handoverRepo = handoverRepo;
         this.recordRepo = recordRepo;
         this.notificationLogRepo = notificationLogRepo;
+        this.sadhanaEntryRepo = sadhanaEntryRepo;
         this.userRepo = userRepo;
         this.notificationService = notificationService;
         this.notificationEngine = notificationEngine;
@@ -711,10 +717,79 @@ public class MorningProgramService {
         List<MpReasonBreakdownItem> breakdown = reasons.entrySet().stream()
                 .map(e -> new MpReasonBreakdownItem(e.getKey(), e.getValue())).toList();
 
+        List<MpActivity> activeActs = ensureDefaultActivities(devotee.getCentre().getId()).stream()
+                .filter(MpActivity::isActive).toList();
+        List<SadhanaEntry> sadhanaEntries = sadhanaEntryRepo
+                .findWithActivitiesByUserIdAndEntryDateBetweenOrderByEntryDateAsc(
+                        devotee.getId(), startDate, endDate);
+        List<MpMismatchFlagDto> mismatchFlags = computeMismatchFlags(days, activeActs, sadhanaEntries);
+
         return new MpPreacherDevoteeViewDto(
                 devotee.getId(), devotee.getFullName(), devotee.getUniqueId(),
-                pct, streak, breakDays, breakdown, List.of(), days
+                pct, streak, breakDays, breakdown, mismatchFlags, days
         );
+    }
+
+    /**
+     * Silent preacher-only cross-check: flags any day (excluding ON_BREAK) where
+     * the devotee self-logged ON_TIME in Sadhana for a mapped activity while the
+     * MP Incharge recorded LATE or ABSENT. Never sends a push notification.
+     */
+    public static List<MpMismatchFlagDto> computeMismatchFlags(
+            List<MpDayHistoryRecordDto> days,
+            List<MpActivity> activities,
+            List<SadhanaEntry> sadhanaEntries
+    ) {
+        Map<String, String> crossCheckByMpCode = activities.stream()
+                .filter(a -> a.getSadhanaCrossCheckCode() != null && !a.getSadhanaCrossCheckCode().isBlank())
+                .collect(Collectors.toMap(
+                        a -> a.getCode().toUpperCase(Locale.ROOT),
+                        a -> a.getSadhanaCrossCheckCode().toUpperCase(Locale.ROOT),
+                        (x, y) -> x
+                ));
+        if (crossCheckByMpCode.isEmpty() || sadhanaEntries == null || sadhanaEntries.isEmpty()) {
+            return List.of();
+        }
+
+        Map<LocalDate, Map<String, String>> sadhanaByDate = new HashMap<>();
+        for (SadhanaEntry se : sadhanaEntries) {
+            if (se.getActivities() == null) continue;
+            Map<String, String> actValues = sadhanaByDate.computeIfAbsent(se.getEntryDate(), k -> new HashMap<>());
+            for (SadhanaEntryActivity act : se.getActivities()) {
+                if (act.getActivityCode() != null && act.getRawValue() != null) {
+                    actValues.put(
+                            act.getActivityCode().toUpperCase(Locale.ROOT),
+                            act.getRawValue().trim().toUpperCase(Locale.ROOT)
+                    );
+                }
+            }
+        }
+
+        List<MpMismatchFlagDto> flags = new ArrayList<>();
+        for (MpDayHistoryRecordDto day : days) {
+            if (day.onBreakSnapshot()) continue;
+            Map<String, String> sadhanaValues = sadhanaByDate.get(day.date());
+            if (sadhanaValues == null || sadhanaValues.isEmpty()) continue;
+
+            for (MpActivityEntryDto entry : day.entries()) {
+                if (entry.status() != MpAttendanceStatus.LATE && entry.status() != MpAttendanceStatus.ABSENT) {
+                    continue;
+                }
+                String sadhanaCode = crossCheckByMpCode.get(entry.activityCode().toUpperCase(Locale.ROOT));
+                if (sadhanaCode == null) continue;
+                String rawVal = sadhanaValues.get(sadhanaCode);
+                if ("ON_TIME".equalsIgnoreCase(rawVal)) {
+                    flags.add(new MpMismatchFlagDto(
+                            day.date(),
+                            entry.activityCode(),
+                            entry.activityName(),
+                            entry.status(),
+                            rawVal
+                    ));
+                }
+            }
+        }
+        return flags;
     }
 
     private List<MpDayHistoryRecordDto> buildDayHistory(User devotee, LocalDate start, LocalDate end) {
