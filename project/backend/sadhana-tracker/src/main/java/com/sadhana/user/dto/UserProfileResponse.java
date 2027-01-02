@@ -28,8 +28,41 @@ public record UserProfileResponse(
         String accountStatus,
         String rejectionReason,
         String profilePhotoUrl,
-        Instant createdAt
+        Instant createdAt,
+        boolean isMpIncharge,
+        String mpInchargeType,
+        String centreDesignation
 ) {
+    /** Backwards-compatible constructor for existing callers/tests. */
+    public UserProfileResponse(
+            UUID id,
+            String uniqueId,
+            String fullName,
+            String email,
+            String mobileNumber,
+            String role,
+            boolean isIm,
+            boolean isCentreHead,
+            boolean onBreak,
+            boolean dailySadhanaReminderEnabled,
+            CentreSummaryResponse centre,
+            GroupSummaryResponse group,
+            CounsellorRefResponse counsellor,
+            String residenceStatus,
+            String accountStatus,
+            String rejectionReason,
+            String profilePhotoUrl,
+            Instant createdAt
+    ) {
+        this(
+                id, uniqueId, fullName, email, mobileNumber, role, isIm,
+                isCentreHead, onBreak, dailySadhanaReminderEnabled, centre,
+                group, counsellor, residenceStatus, accountStatus,
+                rejectionReason, profilePhotoUrl, createdAt,
+                false, null, isIm ? "IM" : null
+        );
+    }
+
     public record CounsellorRefResponse(
             UUID id,
             String name,
