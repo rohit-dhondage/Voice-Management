@@ -2,15 +2,33 @@ package com.sadhana.user.dto;
 
 import com.sadhana.centre.dto.CentreSummaryResponse;
 import com.sadhana.group.dto.GroupSummaryResponse;
+import com.sadhana.morningprogram.entity.MpAppointment;
+import com.sadhana.morningprogram.entity.MpAppointmentStatus;
+import com.sadhana.morningprogram.entity.MpHandoverStatus;
+import com.sadhana.morningprogram.repository.MpAppointmentRepository;
+import com.sadhana.morningprogram.repository.MpHandoverRepository;
 import com.sadhana.user.entity.User;
 import com.sadhana.user.entity.UserAuditHistory;
 import org.springframework.stereotype.Component;
+
+import java.util.Optional;
 
 /**
  * Maps {@link User} and {@link UserAuditHistory} entities to safe API response DTOs.
  */
 @Component
 public class UserProfileMapper {
+
+    private final MpAppointmentRepository mpAppointmentRepo;
+    private final MpHandoverRepository mpHandoverRepo;
+
+    public UserProfileMapper(
+            MpAppointmentRepository mpAppointmentRepo,
+            MpHandoverRepository mpHandoverRepo
+    ) {
+        this.mpAppointmentRepo = mpAppointmentRepo;
+        this.mpHandoverRepo = mpHandoverRepo;
+    }
 
     public UserProfileResponse toProfileResponse(User user) {
         boolean hasHead = user.getCentre().getHeadPreacherId() != null;
@@ -33,6 +51,19 @@ public class UserProfileMapper {
                         user.getCounsellor().getCentre().getName())
                 : null;
 
+        Optional<MpAppointment> mpAppt =
+                mpAppointmentRepo.findByDevoteeIdAndStatus(user.getId(), MpAppointmentStatus.ACTIVE);
+        boolean isTemporaryDelegate = mpAppt.isEmpty()
+                && mpHandoverRepo.existsByToDevoteeIdAndStatus(user.getId(), MpHandoverStatus.ACTIVE);
+
+        boolean isMpIncharge = mpAppt.isPresent() || isTemporaryDelegate;
+        String mpInchargeType = mpAppt.map(a -> a.getAppointmentType().name())
+                .orElse(isTemporaryDelegate ? "TEMPORARY" : null);
+
+        String centreDesignation = user.isActiveIm()
+                ? "IM"
+                : (isMpIncharge ? "MORNING_PROGRAM_INCHARGE" : null);
+
         return new UserProfileResponse(
                 user.getId(),
                 user.getUniqueId(),
@@ -51,7 +82,10 @@ public class UserProfileMapper {
                 user.getAccountStatus().name(),
                 user.getRejectionReason(),
                 user.getProfilePhotoUrl(),
-                user.getCreatedAt()
+                user.getCreatedAt(),
+                isMpIncharge,
+                mpInchargeType,
+                centreDesignation
         );
     }
 
