@@ -107,23 +107,27 @@ public class MorningProgramService {
                     .anyMatch(a -> "SHIKSHA_ASHTAKAM".equalsIgnoreCase(a.getCode()));
             if (!hasSa) {
                 for (MpActivity a : existing) {
-                    if ("MORNING_CLASS".equalsIgnoreCase(a.getCode()) && a.getDisplayOrder() <= 4) {
-                        a.setDisplayOrder(5);
-                        activityRepo.save(a);
+                    switch (a.getCode().toUpperCase()) {
+                        case "MANGAL_ARTI" -> a.setDisplayOrder(2);
+                        case "NARASIMHA_ARTI" -> a.setDisplayOrder(3);
+                        case "TULSI_ARTI" -> a.setDisplayOrder(4);
+                        case "MORNING_CLASS" -> a.setDisplayOrder(5);
+                        default -> { }
                     }
+                    activityRepo.save(a);
                 }
                 activityRepo.save(buildActivity(
-                        centreId, "SHIKSHA_ASHTAKAM", "Shiksha Ashtakam", "SHIKSHASHTAKAM_REPORTING", 4));
+                        centreId, "SHIKSHA_ASHTAKAM", "Shiksha Ashtakam", "SHIKSHASHTAKAM_REPORTING", 1));
                 return activityRepo.findByCentreIdOrderByDisplayOrderAsc(centreId);
             }
             return existing;
         }
 
         List<MpActivity> defaults = List.of(
-                buildActivity(centreId, "MANGAL_ARTI", "Mangal Arati", "MANGAL_ARTI_NA_TA", 1),
-                buildActivity(centreId, "NARASIMHA_ARTI", "Narasimha Arati", null, 2),
-                buildActivity(centreId, "TULSI_ARTI", "Tulsi Arati", null, 3),
-                buildActivity(centreId, "SHIKSHA_ASHTAKAM", "Shiksha Ashtakam", "SHIKSHASHTAKAM_REPORTING", 4),
+                buildActivity(centreId, "SHIKSHA_ASHTAKAM", "Shiksha Ashtakam", "SHIKSHASHTAKAM_REPORTING", 1),
+                buildActivity(centreId, "MANGAL_ARTI", "Mangal Arati", "MANGAL_ARTI_NA_TA", 2),
+                buildActivity(centreId, "NARASIMHA_ARTI", "Narasimha Arati", null, 3),
+                buildActivity(centreId, "TULSI_ARTI", "Tulsi Arati", null, 4),
                 buildActivity(centreId, "MORNING_CLASS", "Morning Class", "MORNING_CLASS", 5)
         );
         return activityRepo.saveAll(defaults);
