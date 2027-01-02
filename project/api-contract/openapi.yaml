@@ -53,6 +53,8 @@ tags:
     description: Preacher dashboard, counselees, centre residents, and approvals
   - name: IM
     description: In-charge/Manager Seva management, completions, shortages, and appointments
+  - name: Morning Program
+    description: Morning Program Incharge appointments, temporary handover, configurable activities, daily attendance, insights, and devotee self-view
   - name: Notifications
     description: In-app notifications and FCM device token management
   - name: Centre Transfer
@@ -1189,38 +1191,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /sadhana/me/analytics:
-    get:
-      tags:
-        - Sadhana
-      summary: Get detailed Sadhana analytical dashboard
-      description: |
-        Returns server-calculated Sadhana analytics for the authenticated devotee: 8 KPIs, 9 wheel slices
-        (STUDY_HOURS omitted for Yudhishtir), locked-week and monthly trends (missing weeks excluded),
-        daily calendar points with raw values and submission status, activity distributions, own rank history,
-        and rule-based personal insights.
-      parameters:
-        - name: period
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [ONE_WEEK, ONE_MONTH, THREE_MONTHS, FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
-            default: ONE_MONTH
-      responses:
-        '200':
-          description: Sadhana analytics retrieved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SadhanaAnalyticsApiResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
   # ============================================================================
   # 12. LEADERBOARD MODULE
   # ============================================================================
@@ -2336,46 +2306,6 @@ paths:
         '500':
           $ref: '#/components/responses/InternalServerError'
 
-  /preacher/devotees/{devoteeId}/analytics:
-    get:
-      tags:
-        - Preacher
-      summary: View a devotee's full Sadhana analytical dashboard (read-only)
-      description: |
-        Returns the exact same server-calculated analytical dashboard that the devotee sees, for an assigned
-        counselee (regardless of centre) or an active resident of the preacher's own authorised centre.
-        Strictly read-only; returns 403 OUT_OF_SCOPE for devotees outside the preacher's monitoring scope.
-      parameters:
-        - name: devoteeId
-          in: path
-          required: true
-          schema:
-            $ref: '#/components/schemas/Uuid'
-        - name: period
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [ONE_WEEK, ONE_MONTH, THREE_MONTHS, FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
-            default: ONE_MONTH
-      responses:
-        '200':
-          description: Devotee Sadhana analytics retrieved
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/SadhanaAnalyticsApiResponse'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
   /preacher/devotees/{devoteeId}/seva:
     get:
       tags:
@@ -3022,6 +2952,553 @@ paths:
           $ref: '#/components/responses/InternalServerError'
 
   # ============================================================================
+  # 15B. MORNING PROGRAM & MP INCHARGE MODULE
+  # ============================================================================
+  /mp-incharge/appointments/current:
+    get:
+      tags:
+        - Morning Program
+      summary: Get current active MP Incharge appointments for a centre
+      description: Returns active MAIN, BACKUP, and active TEMPORARY handover delegation (if any) for the caller's centre.
+      parameters:
+        - name: centreId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Current MP Incharge appointments retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpCurrentAppointmentsApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/appointments/history:
+    get:
+      tags:
+        - Morning Program
+      summary: Get MP Incharge appointment history
+      description: Returns paginated historical MP Incharge appointments for a centre. Records are preserved permanently.
+      parameters:
+        - name: centreId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: MP Incharge appointment history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedMpAppointmentApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/appointments:
+    post:
+      tags:
+        - Morning Program
+      summary: Appoint a MAIN or BACKUP MP Incharge
+      description: |
+        Authorised preachers of the same centre appoint an ACTIVE_RESIDENT devotee as MAIN or BACKUP MP Incharge.
+        Rules:
+        - Single designation at a time: rejects with DESIGNATION_CONFLICT if devotee already holds IM, OC, MP Incharge, or Kitchen Incharge.
+        - One active MAIN and at most one active BACKUP per centre.
+        - MP Incharge continues normal Sevas and marks their own attendance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpAppointmentCreateRequest'
+      responses:
+        '201':
+          description: MP Incharge appointed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpAppointmentApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/appointments/{id}/terminate:
+    post:
+      tags:
+        - Morning Program
+      summary: Terminate an active MP Incharge appointment
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpAppointmentTerminateRequest'
+      responses:
+        '200':
+          description: MP Incharge appointment terminated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpAppointmentApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/appointments/resign:
+    post:
+      tags:
+        - Morning Program
+      summary: Resign from active MP Incharge appointment
+      responses:
+        '200':
+          description: Resigned from MP Incharge appointment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpAppointmentApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/handovers:
+    get:
+      tags:
+        - Morning Program
+      summary: List temporary MP Incharge handover requests
+      description: Returns sent, received, and active temporary handover delegations visible to the caller.
+      responses:
+        '200':
+          description: Handover requests retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpHandoverListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags:
+        - Morning Program
+      summary: Send a temporary MP Incharge handover request
+      description: |
+        Active MP Incharge requests any ACTIVE_RESIDENT devotee of the same centre (with NO existing designation)
+        to temporarily take over Morning Program attendance recording while away/on break.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpHandoverCreateRequest'
+      responses:
+        '201':
+          description: Handover request created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpHandoverApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/handovers/{id}/decision:
+    post:
+      tags:
+        - Morning Program
+      summary: Accept or reject a temporary MP Incharge handover request
+      description: Only the target devotee may decide. Reject requires a non-empty reason.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecisionRequest'
+      responses:
+        '200':
+          description: Handover decision recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpHandoverApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/handovers/{id}/reclaim:
+    post:
+      tags:
+        - Morning Program
+      summary: Reclaim MP Incharge seva from a temporary delegate
+      description: Original MP Incharge ends the active temporary delegation immediately and resumes recording duties.
+      parameters:
+        - $ref: '#/components/parameters/IdPathParam'
+      responses:
+        '200':
+          description: Temporary handover reclaimed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpHandoverApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /centres/{centreId}/morning-program/activities:
+    get:
+      tags:
+        - Morning Program
+      summary: List configurable Morning Program activities for a centre
+      parameters:
+        - name: centreId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: includeInactive
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Morning Program activities retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpActivityListApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    post:
+      tags:
+        - Morning Program
+      summary: Add a Morning Program activity for a centre
+      description: Authorised preachers of the centre (and Developer/Admin via admin API) can add activities.
+      parameters:
+        - name: centreId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpActivityUpsertRequest'
+      responses:
+        '201':
+          description: Morning Program activity created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpActivityApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /centres/{centreId}/morning-program/activities/{activityId}:
+    patch:
+      tags:
+        - Morning Program
+      summary: Update or soft-deactivate a Morning Program activity
+      description: Removing an activity soft-deactivates it (active=false) so historical attendance remains intact.
+      parameters:
+        - name: centreId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: activityId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpActivityPatchRequest'
+      responses:
+        '200':
+          description: Morning Program activity updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpActivityApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/attendance:
+    get:
+      tags:
+        - Morning Program
+      summary: Get date-wise Morning Program attendance roster for the centre
+      description: |
+        Returns ACTIVE_RESIDENT devotees only (excludes preachers, non-residents, pending, rejected, suspended, deactivated, transferred-out).
+        Includes historical onBreak snapshot for the requested date, group filter, status filter, daily completion summary, and Tuesday 00:00:00 IST lock state.
+      parameters:
+        - name: date
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: groupId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [ALL, UNMARKED, PRESENT, LATE, ABSENT, ON_BREAK]
+            default: ALL
+      responses:
+        '200':
+          description: Morning Program attendance sheet retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpAttendanceSheetApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/attendance/bulk:
+    put:
+      tags:
+        - Morning Program
+      summary: Record or update Morning Program attendance entries
+      description: |
+        Supports single-devotee updates, Quick Cascade (all activities for one devotee), and Mark All Present.
+        Rules:
+        - Future dates rejected (FUTURE_DATE_NOT_ALLOWED).
+        - Weeks lock permanently Tuesday 00:00:00 IST exclusive (WEEK_PERMANENTLY_LOCKED).
+        - Rows snapshotted as ON_BREAK cannot be overwritten (DEVOTEE_ON_BREAK_LOCKED).
+        - Reasons for LATE/ABSENT are optional (preset enum + optional custom note).
+        - Triggers at most ONE combined devotional notification per devotee per initial submission (no duplicate pushes on identical saves or post-submission edits).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MpAttendanceBulkRequest'
+      responses:
+        '200':
+          description: Morning Program attendance saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpAttendanceSheetApiResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /mp-incharge/insights:
+    get:
+      tags:
+        - Morning Program
+      summary: Get Morning Program attendance insights for the centre
+      description: Returns attendance % (excluding ON_BREAK days), consecutive-absence alerts, and reason breakdown for a date range.
+      parameters:
+        - name: startDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: groupId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: Morning Program insights retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpInsightsApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /morning-program/me:
+    get:
+      tags:
+        - Morning Program
+      summary: Get current devotee's own Morning Program attendance history
+      description: Read-only self-view ("My Morning Program"). Privacy-preserving; returns only the caller's own records, summary, and streak milestones.
+      parameters:
+        - name: startDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Own Morning Program attendance retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpDevoteeHistoryApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /preacher/devotees/{devoteeId}/morning-program:
+    get:
+      tags:
+        - Morning Program
+      summary: Get a monitored devotee's Morning Program attendance (read-only)
+      description: |
+        Accessible to same-centre preachers (for any active resident) and outside-centre assigned counsellors (for their counselee).
+        Includes silent mismatch flags comparing self-logged Sadhana (MANGAL_ARTI_NA_TA / SHIKSHASHTAKAM_REPORTING / MORNING_CLASS) against MP Incharge records.
+      parameters:
+        - name: devoteeId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/Uuid'
+        - name: startDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: endDate
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Devotee Morning Program attendance retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MpPreacherDevoteeViewApiResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  # ============================================================================
   # 16. NOTIFICATIONS MODULE
   # ============================================================================
   /notifications:
@@ -3104,159 +3581,6 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           $ref: '#/components/responses/InternalServerError'
-
-  /notifications/spiritual/preferences:
-    get:
-      tags:
-        - Notifications
-      summary: Get spiritual notification preferences
-      description: Returns the authenticated user's spiritual encouragement settings (master toggle, adaptive quiet hours, daily limit, enabled categories).
-      responses:
-        '200':
-          description: Preferences retrieved
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-    put:
-      tags:
-        - Notifications
-      summary: Update spiritual notification preferences
-      description: Updates the authenticated user's spiritual encouragement settings.
-      responses:
-        '200':
-          description: Preferences updated
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
-  /notifications/spiritual/history:
-    get:
-      tags:
-        - Notifications
-      summary: Get spiritual notification history (paginated)
-      description: Lists delivered spiritual encouragement messages for the authenticated user.
-      responses:
-        '200':
-          description: History retrieved
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
-  /notifications/spiritual/{id}:
-    get:
-      tags:
-        - Notifications
-      summary: Get full spiritual notification and scripture detail
-      description: Returns the encouragement message, strictly separated scripture reference metadata, reflection, and suggested action.
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            $ref: '#/components/schemas/Uuid'
-      responses:
-        '200':
-          description: Detail retrieved
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-
-  /notifications/spiritual/{id}/opened:
-    post:
-      tags:
-        - Notifications
-      summary: Record that the user opened a spiritual notification
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            $ref: '#/components/schemas/Uuid'
-      responses:
-        '200':
-          description: Opened timestamp recorded
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /notifications/spiritual/{id}/action-taken:
-    post:
-      tags:
-        - Notifications
-      summary: Record that the user tapped the suggested devotional action
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            $ref: '#/components/schemas/Uuid'
-      responses:
-        '200':
-          description: Action recorded
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /comeback/status:
-    get:
-      tags:
-        - Sadhana
-      summary: Get current Comeback Mechanism status for the authenticated devotee
-      description: Server-side IST inactivity detection, Welcome Back eligibility, optional Day 1-7 journey progress, and milestones (0 points).
-      responses:
-        '200':
-          description: Comeback status retrieved
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-
-  /comeback/welcome-shown:
-    post:
-      tags:
-        - Sadhana
-      summary: Mark Welcome Back screen as shown (idempotent per journey)
-      responses:
-        '200':
-          description: Recorded
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-
-  /comeback/welcome-dismissed:
-    post:
-      tags:
-        - Sadhana
-      summary: Record Welcome Back screen dismissal
-      responses:
-        '200':
-          description: Recorded
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-
-  /comeback/start:
-    post:
-      tags:
-        - Sadhana
-      summary: Record user choosing how to begin again (COMPLETE or ONE_ACTIVITY)
-      responses:
-        '200':
-          description: Recorded
-        '401':
-          $ref: '#/components/responses/Unauthorized'
 
   /devices/fcm-token:
     post:
@@ -3740,7 +4064,7 @@ components:
           example: '+919876543210'
         purpose:
           type: string
-          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE, ADMIN_CHANGE_MOBILE]
+          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE]
           example: REGISTRATION
 
     OtpRequestData:
@@ -3771,7 +4095,7 @@ components:
           example: '123456'
         purpose:
           type: string
-          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE, ADMIN_CHANGE_MOBILE]
+          enum: [REGISTRATION, LOGIN, MOBILE_CHANGE]
           example: REGISTRATION
 
     OtpVerifyData:
@@ -4126,6 +4450,22 @@ components:
           type: boolean
           description: True when this DEVOTEE account holds an active IM appointment
           example: false
+        isMpIncharge:
+          type: boolean
+          description: True when this DEVOTEE account currently holds an active MAIN, BACKUP, or TEMPORARY Morning Program Incharge role
+          example: false
+        mpInchargeType:
+          type: string
+          nullable: true
+          enum: [MAIN, BACKUP, TEMPORARY]
+          description: Active Morning Program Incharge slot type, if any
+          example: null
+        centreDesignation:
+          type: string
+          nullable: true
+          enum: [IM, OC, MORNING_PROGRAM_INCHARGE, KITCHEN_INCHARGE]
+          description: Single active centre designation (at most one designation per devotee at a time)
+          example: null
         isCentreHead:
           type: boolean
           description: True when this PREACHER is the centre's active Head Preacher
@@ -4748,17 +5088,20 @@ components:
       required:
         - weekStartDate
         - weekEndDate
-        - open
+        - status
         - opensAtUtc
+        - locksAtUtc
       properties:
         weekStartDate:
           $ref: '#/components/schemas/Date'
         weekEndDate:
           $ref: '#/components/schemas/Date'
-        open:
-          type: boolean
-          example: true
+        status:
+          type: string
+          enum: [UPCOMING, REQUESTS_OPEN, ONGOING, LOCKED]
         opensAtUtc:
+          $ref: '#/components/schemas/DateTime'
+        locksAtUtc:
           $ref: '#/components/schemas/DateTime'
 
     SevaAvailabilityItem:
@@ -4766,85 +5109,83 @@ components:
       required:
         - sevaId
         - sevaName
-        - capacityPerDay
-        - bookedCount
-        - remainingSpots
-        - availableToBook
-        - bookedByMe
-        - frequencyLimitReached
-        - custom
+        - date
+        - capacity
+        - assignedDevoteeNames
+        - vacantCount
+        - heldByMe
+        - bookable
       properties:
         sevaId:
           $ref: '#/components/schemas/Uuid'
         sevaName:
           type: string
-          example: Prasadam Area Cleaning
-        description:
-          type: string
-          nullable: true
-        capacityPerDay:
+          example: Prasadam Hall Area
+        date:
+          $ref: '#/components/schemas/Date'
+        capacity:
           type: integer
           example: 2
-        bookedCount:
+        assignedDevoteeNames:
+          type: array
+          items:
+            type: string
+        vacantCount:
           type: integer
           example: 1
-        remainingSpots:
-          type: integer
-          example: 1
-        availableToBook:
+        heldByMe:
+          type: boolean
+          example: false
+        bookable:
           type: boolean
           example: true
-        bookedByMe:
-          type: boolean
-          example: false
-        frequencyLimitReached:
-          type: boolean
-          example: false
-        custom:
-          type: boolean
-          example: false
+        notBookableReasonCode:
+          type: string
+          nullable: true
+          enum: [FULL, FREQUENCY_LIMIT_REACHED, ALREADY_BOOKED_BY_YOU, DATE_PASSED, WEEK_NOT_OPEN, ON_BREAK]
 
     SevaBookingCreateRequest:
       type: object
       required:
         - sevaId
-        - sevaDate
+        - date
       properties:
         sevaId:
           $ref: '#/components/schemas/Uuid'
-        sevaDate:
+        date:
           $ref: '#/components/schemas/Date'
 
     SevaWeeklyProgressData:
       type: object
       required:
         - weekStartDate
-        - weekEndDate
-        - minimumRequired
-        - completedOrReportedCount
-        - breakDaysInWeek
-        - minimumSkippedDueToBreak
-        - remainingRequired
+        - requiredCount
+        - bookedCount
+        - awaitingVerificationCount
+        - verifiedCount
+        - remainingCount
+        - minimumPaused
       properties:
         weekStartDate:
           $ref: '#/components/schemas/Date'
-        weekEndDate:
-          $ref: '#/components/schemas/Date'
-        minimumRequired:
+        requiredCount:
+          type: integer
+          example: 4
+        bookedCount:
           type: integer
           example: 3
-        completedOrReportedCount:
+        awaitingVerificationCount:
           type: integer
           example: 1
-        breakDaysInWeek:
-          type: integer
-          example: 0
-        minimumSkippedDueToBreak:
-          type: boolean
-          example: false
-        remainingRequired:
+        verifiedCount:
           type: integer
           example: 2
+        remainingCount:
+          type: integer
+          example: 1
+        minimumPaused:
+          type: boolean
+          example: false
 
     SevaAssignmentData:
       type: object
@@ -4915,41 +5256,39 @@ components:
       required:
         - weekStartDate
         - weekEndDate
-        - assignments
+        - cells
       properties:
         weekStartDate:
           $ref: '#/components/schemas/Date'
         weekEndDate:
           $ref: '#/components/schemas/Date'
-        assignments:
+        cells:
           type: array
           items:
-            $ref: '#/components/schemas/SevaAssignmentData'
+            $ref: '#/components/schemas/WeeklySevaRosterCell'
 
     SevaReplacementRequestCreate:
       type: object
       required:
-        - targetUserId
+        - recipientIds
       properties:
-        targetUserId:
-          $ref: '#/components/schemas/Uuid'
-        reason:
-          type: string
-          maxLength: 500
-          nullable: true
+        recipientIds:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Uuid'
 
     SevaReplacementRequestData:
       type: object
       required:
         - id
         - assignmentId
-        - sevaId
         - sevaName
-        - sevaDate
-        - requesterId
-        - requesterName
-        - targetUserId
-        - targetUserName
+        - assignmentDate
+        - senderId
+        - senderName
+        - recipientId
+        - recipientName
         - status
         - createdAt
       properties:
@@ -4957,32 +5296,21 @@ components:
           $ref: '#/components/schemas/Uuid'
         assignmentId:
           $ref: '#/components/schemas/Uuid'
-        sevaId:
-          $ref: '#/components/schemas/Uuid'
         sevaName:
           type: string
-        sevaDate:
+        assignmentDate:
           $ref: '#/components/schemas/Date'
-        requesterId:
+        senderId:
           $ref: '#/components/schemas/Uuid'
-        requesterName:
+        senderName:
           type: string
-        targetUserId:
+        recipientId:
           $ref: '#/components/schemas/Uuid'
-        targetUserName:
+        recipientName:
           type: string
         status:
           type: string
           enum: [PENDING, ACCEPTED, REJECTED, CANCELLED, EXPIRED, CLOSED]
-        reason:
-          type: string
-          nullable: true
-        decisionReason:
-          type: string
-          nullable: true
-        reviewedAt:
-          $ref: '#/components/schemas/DateTime'
-          nullable: true
         createdAt:
           $ref: '#/components/schemas/DateTime'
 
@@ -6133,96 +6461,6 @@ components:
           example: Sadhana stats retrieved
         data:
           $ref: '#/components/schemas/SadhanaStatsData'
-
-    SadhanaAnalyticsApiResponse:
-      type: object
-      required: [success, message, data]
-      properties:
-        success:
-          type: boolean
-          example: true
-        message:
-          type: string
-          example: Sadhana analytics retrieved
-        data:
-          $ref: '#/components/schemas/SadhanaAnalyticsData'
-
-    SadhanaAnalyticsData:
-      type: object
-      required:
-        - period
-        - devoteeId
-        - devoteeName
-        - uniqueId
-        - groupName
-        - configVersion
-        - mostConsistentWeekday
-        - bodyPercent
-        - soulPercent
-        - studiesPercent
-        - kpis
-        - wheelSlices
-        - weeklyPoints
-        - monthlyPoints
-        - dailyPoints
-        - activities
-        - rankHistory
-        - insights
-      properties:
-        period:
-          type: string
-          enum: [ONE_WEEK, ONE_MONTH, THREE_MONTHS, FOUR_WEEKS, EIGHT_WEEKS, TWELVE_WEEKS, SIX_MONTHS]
-        devoteeId:
-          $ref: '#/components/schemas/Uuid'
-        devoteeName:
-          type: string
-        uniqueId:
-          type: string
-        groupName:
-          type: string
-        configVersion:
-          type: string
-        mostConsistentWeekday:
-          type: string
-        bodyPercent:
-          type: number
-          format: double
-        soulPercent:
-          type: number
-          format: double
-        studiesPercent:
-          type: number
-          format: double
-        kpis:
-          type: object
-        wheelSlices:
-          type: array
-          items:
-            type: object
-        weeklyPoints:
-          type: array
-          items:
-            type: object
-        monthlyPoints:
-          type: array
-          items:
-            type: object
-        dailyPoints:
-          type: array
-          items:
-            type: object
-        activities:
-          type: array
-          items:
-            type: object
-        rankHistory:
-          type: array
-          items:
-            type: object
-        insights:
-          type: array
-          items:
-            type: object
         meta:
           nullable: true
           example: null
@@ -6661,3 +6899,614 @@ components:
         capacityPerDay:
           type: integer
           minimum: 1
+
+    # ==========================================================================
+    # Morning Program & MP Incharge Schemas
+    # ==========================================================================
+    MpAttendanceStatus:
+      type: string
+      enum: [UNMARKED, PRESENT, LATE, ABSENT, ON_BREAK]
+
+    MpAbsenceReason:
+      type: string
+      nullable: true
+      enum: [HEALTH_ISSUE, GONE_TO_TEMPLE, GONE_FOR_WORK, EXAM_STUDY, OTHER]
+
+    MpAppointmentType:
+      type: string
+      enum: [MAIN, BACKUP, TEMPORARY]
+
+    MpAppointmentStatus:
+      type: string
+      enum: [ACTIVE, ENDED, RESIGNED, TERMINATED]
+
+    MpHandoverStatus:
+      type: string
+      enum: [PENDING, ACTIVE, REJECTED, RECLAIMED, EXPIRED]
+
+    MpActivity:
+      type: object
+      required: [id, centreId, code, name, displayOrder, active]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        code:
+          type: string
+          example: MANGAL_ARTI
+        name:
+          type: string
+          example: Mangal Arati
+        sadhanaCrossCheckCode:
+          type: string
+          nullable: true
+          description: Optional mapped Sadhana activity code (e.g. MANGAL_ARTI_NA_TA, SHIKSHASHTAKAM_REPORTING, MORNING_CLASS) for silent preacher mismatch flags
+          example: MANGAL_ARTI_NA_TA
+        displayOrder:
+          type: integer
+          example: 1
+        active:
+          type: boolean
+          example: true
+
+    MpActivityUpsertRequest:
+      type: object
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          minLength: 2
+          maxLength: 50
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        sadhanaCrossCheckCode:
+          type: string
+          nullable: true
+        displayOrder:
+          type: integer
+          minimum: 1
+
+    MpActivityPatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+        sadhanaCrossCheckCode:
+          type: string
+          nullable: true
+        displayOrder:
+          type: integer
+          minimum: 1
+        active:
+          type: boolean
+
+    MpActivityApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/MpActivity'
+
+    MpActivityListApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpActivity'
+
+    MpAppointment:
+      type: object
+      required: [id, centreId, devoteeId, devoteeName, devoteeUniqueId, appointmentType, status, appointedByName, startedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+        devoteeUniqueId:
+          type: string
+        appointmentType:
+          $ref: '#/components/schemas/MpAppointmentType'
+        status:
+          $ref: '#/components/schemas/MpAppointmentStatus'
+        appointedByName:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        endedAt:
+          type: string
+          format: date-time
+          nullable: true
+        endReason:
+          type: string
+          nullable: true
+
+    MpAppointmentCreateRequest:
+      type: object
+      required: [devoteeId, appointmentType]
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        appointmentType:
+          type: string
+          enum: [MAIN, BACKUP]
+
+    MpAppointmentTerminateRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 3
+          maxLength: 500
+
+    MpAppointmentApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/MpAppointment'
+
+    MpCurrentAppointments:
+      type: object
+      properties:
+        main:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/MpAppointment'
+        backup:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/MpAppointment'
+        activeHandover:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/MpHandover'
+
+    MpCurrentAppointmentsApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/MpCurrentAppointments'
+
+    PaginatedMpAppointmentApiResponse:
+      type: object
+      required: [success, message, data, meta]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpAppointment'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
+
+    MpHandover:
+      type: object
+      required: [id, centreId, fromDevoteeId, fromDevoteeName, toDevoteeId, toDevoteeName, status, createdAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        centreId:
+          $ref: '#/components/schemas/Uuid'
+        fromDevoteeId:
+          $ref: '#/components/schemas/Uuid'
+        fromDevoteeName:
+          type: string
+        toDevoteeId:
+          $ref: '#/components/schemas/Uuid'
+        toDevoteeName:
+          type: string
+        status:
+          $ref: '#/components/schemas/MpHandoverStatus'
+        note:
+          type: string
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        reclaimedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    MpHandoverCreateRequest:
+      type: object
+      required: [toDevoteeId]
+      properties:
+        toDevoteeId:
+          $ref: '#/components/schemas/Uuid'
+        note:
+          type: string
+          maxLength: 500
+
+    MpHandoverApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/MpHandover'
+
+    MpHandoverListApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpHandover'
+
+    MpActivityEntry:
+      type: object
+      required: [activityId, activityCode, activityName, status]
+      properties:
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        activityCode:
+          type: string
+        activityName:
+          type: string
+        status:
+          $ref: '#/components/schemas/MpAttendanceStatus'
+        reason:
+          $ref: '#/components/schemas/MpAbsenceReason'
+        customNote:
+          type: string
+          nullable: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    MpDevoteeDayRow:
+      type: object
+      required: [devoteeId, devoteeName, uniqueId, groupName, onBreakSnapshot, entries]
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+        uniqueId:
+          type: string
+        groupId:
+          $ref: '#/components/schemas/Uuid'
+          nullable: true
+        groupName:
+          type: string
+        onBreakSnapshot:
+          type: boolean
+          description: True if devotee was on break as of the start of this date (break toggled after morning marking starts next consecutive day)
+        isSelfRow:
+          type: boolean
+          description: True if this row belongs to the currently authenticated MP Incharge
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpActivityEntry'
+
+    MpDailySummary:
+      type: object
+      required: [totalResidents, markedResidents, onBreakCount, presentCount, lateCount, absentCount, unmarkedCount]
+      properties:
+        totalResidents:
+          type: integer
+        markedResidents:
+          type: integer
+        onBreakCount:
+          type: integer
+        presentCount:
+          type: integer
+        lateCount:
+          type: integer
+        absentCount:
+          type: integer
+        unmarkedCount:
+          type: integer
+
+    MpAttendanceSheet:
+      type: object
+      required: [date, isLocked, lockAtUtc, activities, summary, rows]
+      properties:
+        date:
+          type: string
+          format: date
+        isLocked:
+          type: boolean
+        lockAtUtc:
+          type: string
+          format: date-time
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpActivity'
+        summary:
+          $ref: '#/components/schemas/MpDailySummary'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpDevoteeDayRow'
+
+    MpAttendanceSheetApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/MpAttendanceSheet'
+
+    MpAttendanceBulkItem:
+      type: object
+      required: [devoteeId, activityId, status]
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        activityId:
+          $ref: '#/components/schemas/Uuid'
+        status:
+          type: string
+          enum: [PRESENT, LATE, ABSENT]
+        reason:
+          $ref: '#/components/schemas/MpAbsenceReason'
+        customNote:
+          type: string
+          nullable: true
+          maxLength: 300
+
+    MpAttendanceBulkRequest:
+      type: object
+      required: [date, entries]
+      properties:
+        date:
+          type: string
+          format: date
+        entries:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/MpAttendanceBulkItem'
+        sendNotifications:
+          type: boolean
+          default: true
+          description: Server sends at most one combined devotional notification per newly marked devotee and suppresses duplicates on unchanged saves or edits.
+
+    MpReasonBreakdownItem:
+      type: object
+      required: [reason, count]
+      properties:
+        reason:
+          type: string
+        count:
+          type: integer
+
+    MpConsecutiveAbsenceAlert:
+      type: object
+      required: [devoteeId, devoteeName, uniqueId, groupName, consecutiveDays]
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+        uniqueId:
+          type: string
+        groupName:
+          type: string
+        consecutiveDays:
+          type: integer
+
+    MpDevoteeInsightItem:
+      type: object
+      required: [devoteeId, devoteeName, uniqueId, groupName, attendancePercentage, eligibleDays, onBreakDays, presentCount, lateCount, absentCount]
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+        uniqueId:
+          type: string
+        groupName:
+          type: string
+        attendancePercentage:
+          type: number
+          format: double
+        eligibleDays:
+          type: integer
+        onBreakDays:
+          type: integer
+        presentCount:
+          type: integer
+        lateCount:
+          type: integer
+        absentCount:
+          type: integer
+
+    MpInsights:
+      type: object
+      required: [startDate, endDate, overallAttendancePercentage, devoteeInsights, consecutiveAbsenceAlerts, reasonBreakdown]
+      properties:
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        overallAttendancePercentage:
+          type: number
+          format: double
+        devoteeInsights:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpDevoteeInsightItem'
+        consecutiveAbsenceAlerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpConsecutiveAbsenceAlert'
+        reasonBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpReasonBreakdownItem'
+
+    MpInsightsApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/MpInsights'
+
+    MpDayHistoryRecord:
+      type: object
+      required: [date, onBreakSnapshot, entries]
+      properties:
+        date:
+          type: string
+          format: date
+        onBreakSnapshot:
+          type: boolean
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpActivityEntry'
+
+    MpDevoteeHistory:
+      type: object
+      required: [attendancePercentage, currentFullStreakDays, bestFullStreakDays, milestonesReached, days]
+      properties:
+        attendancePercentage:
+          type: number
+          format: double
+        currentFullStreakDays:
+          type: integer
+        bestFullStreakDays:
+          type: integer
+        milestonesReached:
+          type: array
+          items:
+            type: integer
+          description: e.g. [7, 15, 30]
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpDayHistoryRecord'
+
+    MpDevoteeHistoryApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/MpDevoteeHistory'
+
+    MpMismatchFlag:
+      type: object
+      required: [date, activityCode, activityName, mpStatus, sadhanaStatus]
+      properties:
+        date:
+          type: string
+          format: date
+        activityCode:
+          type: string
+        activityName:
+          type: string
+        mpStatus:
+          type: string
+          enum: [LATE, ABSENT]
+        sadhanaStatus:
+          type: string
+          description: Devotee's self-logged Sadhana value (e.g. ON_TIME)
+
+    MpPreacherDevoteeView:
+      type: object
+      required: [devoteeId, devoteeName, uniqueId, attendancePercentage, currentFullStreakDays, onBreakDays, reasonBreakdown, mismatchFlags, days]
+      properties:
+        devoteeId:
+          $ref: '#/components/schemas/Uuid'
+        devoteeName:
+          type: string
+        uniqueId:
+          type: string
+        attendancePercentage:
+          type: number
+          format: double
+        currentFullStreakDays:
+          type: integer
+        onBreakDays:
+          type: integer
+        reasonBreakdown:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpReasonBreakdownItem'
+        mismatchFlags:
+          type: array
+          description: Silent preacher-only flags when devotee self-logged ON_TIME in Sadhana while MP Incharge marked LATE or ABSENT
+          items:
+            $ref: '#/components/schemas/MpMismatchFlag'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/MpDayHistoryRecord'
+
+    MpPreacherDevoteeViewApiResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/MpPreacherDevoteeView'

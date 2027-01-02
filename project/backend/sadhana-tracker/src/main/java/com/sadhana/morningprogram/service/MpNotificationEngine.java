@@ -151,14 +151,26 @@ public class MpNotificationEngine {
                 .map(MpActivityEntryDto::activityName)
                 .findFirst().orElse(entries.getFirst().activityName());
 
+        int count = entries.size();
+        String countWord = switch (count) {
+            case 1 -> "One";
+            case 2 -> "Two";
+            case 3 -> "Three";
+            case 4 -> "Four";
+            case 5 -> "Five";
+            case 6 -> "Six";
+            default -> String.valueOf(count);
+        };
+        String countLower = countWord.toLowerCase();
+
         return switch (category) {
             case FULL_ATTENDANCE -> List.of(
                     "Hari Bol " + firstName + "! 🌸\n\nWhat a wonderful start to your day! You attended the complete Morning Program today.\n\n"
                             + summaryLines + "\n\nKeep nurturing this beautiful habit of beginning your day with Krishna.",
-                    "Jaya Śrīla Prabhupāda! 🙏\n\nFour beautiful opportunities to associate with Krishna, and you made the most of them today!\n\n"
+                    "Jaya Śrīla Prabhupāda! 🙏\n\n" + countWord + " beautiful opportunities to associate with Krishna, and you made the most of them today!\n\n"
                             + "'Always think of Me, become My devotee, worship Me and offer your homage unto Me.'\n— Bhagavad-gita 18.65\n\nKeep progressing in Krishna consciousness!",
                     "Hari Bol! 🌺\n\nAnother beautiful morning in Krishna's service!\n\nYour consistency in attending the Morning Program is worth appreciating.\n\nKeep going, one morning at a time!",
-                    "Radhe Radhe " + firstName + "! 💛\n\nKrishna conscious mornings create beautiful spiritual habits.\n\nSo happy to see you complete all four activities today!\n\nMay you continue progressing in bhakti."
+                    "Radhe Radhe " + firstName + "! 💛\n\nKrishna conscious mornings create beautiful spiritual habits.\n\nSo happy to see you complete all " + countLower + " activities today!\n\nMay you continue progressing in bhakti."
             );
             case ONE_ABSENT -> List.of(
                     "Hari Bol " + firstName + "! 🙏\n\nYou attended most of today's Morning Program! That's wonderful.\n\nYou couldn't make it to " + missed + " today, but every new morning brings another opportunity to reconnect with Krishna.\n\nKeep going! 🌸",
@@ -179,7 +191,7 @@ public class MpNotificationEngine {
                             + summaryLines + "\n\nWe appreciate your efforts.\n\nLet's continue strengthening our morning sadhana, one day at a time!\n\nTomorrow is another beautiful opportunity to serve Krishna. 🙏"
             );
             case ALL_LATE -> List.of(
-                    "Hari Bol " + firstName + "! 🌸\n\nWe're happy you participated in today's complete Morning Program!\n\nYou attended all four activities, although a little later than scheduled.\n\nLet's gradually work towards being on time so you can make the most of every opportunity for hearing and chanting.\n\nKeep going!"
+                    "Hari Bol " + firstName + "! 🌸\n\nWe're happy you participated in today's complete Morning Program!\n\nYou attended all " + countLower + " activities, although a little later than scheduled.\n\nLet's gradually work towards being on time so you can make the most of every opportunity for hearing and chanting.\n\nKeep going!"
             );
             case ALL_ABSENT -> List.of(
                     "Hare Krishna " + firstName + "! 🙏\n\nWe hope everything is going well.\n\nWe missed your association in today's Morning Program.\n\nDon't be discouraged. Every new day brings another opportunity to reconnect with Krishna through hearing, chanting and devotional service.\n\nHope to see you tomorrow! 🌸"

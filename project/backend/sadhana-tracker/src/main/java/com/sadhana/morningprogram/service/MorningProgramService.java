@@ -102,13 +102,29 @@ public class MorningProgramService {
     @Transactional
     public List<MpActivity> ensureDefaultActivities(UUID centreId) {
         List<MpActivity> existing = activityRepo.findByCentreIdOrderByDisplayOrderAsc(centreId);
-        if (!existing.isEmpty()) return existing;
+        if (!existing.isEmpty()) {
+            boolean hasSa = existing.stream()
+                    .anyMatch(a -> "SHIKSHA_ASHTAKAM".equalsIgnoreCase(a.getCode()));
+            if (!hasSa) {
+                for (MpActivity a : existing) {
+                    if ("MORNING_CLASS".equalsIgnoreCase(a.getCode()) && a.getDisplayOrder() <= 4) {
+                        a.setDisplayOrder(5);
+                        activityRepo.save(a);
+                    }
+                }
+                activityRepo.save(buildActivity(
+                        centreId, "SHIKSHA_ASHTAKAM", "Shiksha Ashtakam", "SHIKSHASHTAKAM_REPORTING", 4));
+                return activityRepo.findByCentreIdOrderByDisplayOrderAsc(centreId);
+            }
+            return existing;
+        }
 
         List<MpActivity> defaults = List.of(
                 buildActivity(centreId, "MANGAL_ARTI", "Mangal Arati", "MANGAL_ARTI_NA_TA", 1),
                 buildActivity(centreId, "NARASIMHA_ARTI", "Narasimha Arati", null, 2),
                 buildActivity(centreId, "TULSI_ARTI", "Tulsi Arati", null, 3),
-                buildActivity(centreId, "MORNING_CLASS", "Morning Class", "MORNING_CLASS", 4)
+                buildActivity(centreId, "SHIKSHA_ASHTAKAM", "Shiksha Ashtakam", "SHIKSHASHTAKAM_REPORTING", 4),
+                buildActivity(centreId, "MORNING_CLASS", "Morning Class", "MORNING_CLASS", 5)
         );
         return activityRepo.saveAll(defaults);
     }
